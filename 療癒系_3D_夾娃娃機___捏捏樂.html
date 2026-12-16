@@ -1,0 +1,1866 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>療癒系 3D 夾娃娃機 & 慢回彈捏捏樂</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts: Noto Sans TC & Fredoka -->
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+      background: linear-gradient(135deg, #ffeef6 0%, #e6f4ff 50%, #fff6e5 100%);
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    /* 糖果感立體按鈕 */
+    .kawaii-btn {
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease;
+    }
+    .kawaii-btn:active {
+      transform: translateY(4px) scale(0.96);
+    }
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 10px 30px rgba(255, 138, 180, 0.18);
+    }
+    /* 飄浮動畫 */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float {
+      animation: floatSlow 2.8s ease-in-out infinite;
+    }
+    /* 自訂滑桿樣式 */
+    input[type=range] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+    }
+    input[type=range]::-webkit-slider-runnable-track {
+      height: 10px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #ff9ebb, #ffd180);
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 4px solid #ff6b9d;
+      margin-top: -7px;
+      cursor: pointer;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.18);
+    }
+    /* 粒子畫布 */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 40;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D 渲染畫布容器 -->
+  <div id="canvas-container"></div>
+  <!-- 慶祝彩帶畫布 -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- 頂部狀態與功能列 -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 flex items-center justify-between pointer-events-none">
+    <!-- 左上角標題與狀態 -->
+    <div class="glass-panel rounded-full px-4 py-2 flex items-center gap-2.5 pointer-events-auto">
+      <span class="text-2xl">🧸</span>
+      <div>
+        <h1 class="text-sm sm:text-base font-black text-pink-600 tracking-wide leading-tight">軟萌捏捏夾娃娃機</h1>
+        <p id="mode-subtitle" class="text-[11px] sm:text-xs font-medium text-slate-500">移動天車夾取你喜歡的捏捏！</p>
+      </div>
+    </div>
+
+    <!-- 右上角控制按鈕群 -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <!-- 音效開關 -->
+      <button id="btn-sound" title="切換音效與音樂" class="kawaii-btn glass-panel w-11 h-11 rounded-full flex items-center justify-center text-xl text-pink-500 hover:bg-white">
+        🔊
+      </button>
+      <!-- 補充捏捏按鈕 (僅機台模式顯示) -->
+      <button id="btn-restock" title="重新補滿機台" class="kawaii-btn glass-panel px-3.5 h-11 rounded-full flex items-center gap-1.5 text-xs sm:text-sm font-bold text-amber-600 hover:bg-white">
+        <span>🔄</span><span class="hidden sm:inline">補貨</span>
+      </button>
+      <!-- 捏捏收藏盒按鈕 -->
+      <button id="btn-collection" class="kawaii-btn bg-gradient-to-r from-pink-500 to-rose-400 text-white px-4 h-11 rounded-full shadow-lg shadow-pink-300/50 flex items-center gap-2 text-xs sm:text-sm font-bold">
+        <span>🎁 收藏盒</span>
+        <span id="collection-count" class="bg-white text-pink-600 px-2 py-0.5 rounded-full text-xs font-black">0</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 提示訊息氣泡 (替代 alert) -->
+  <div id="toast-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none transition-all duration-300 opacity-0 -translate-y-3">
+    <div class="glass-panel px-5 py-2.5 rounded-full text-sm font-bold text-pink-600 shadow-xl flex items-center gap-2">
+      <span id="toast-icon">✨</span>
+      <span id="toast-text">提示訊息</span>
+    </div>
+  </div>
+
+  <!-- ================= 模式一：夾娃娃機操作介面 ================= -->
+  <div id="ui-claw-mode" class="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-4 pb-6">
+    <div></div>
+
+    <!-- 中獎彈出互動卡片 -->
+    <div id="win-modal" class="hidden pointer-events-auto mx-auto my-auto glass-panel rounded-3xl p-6 max-w-xs sm:max-w-sm w-full text-center shadow-2xl border-4 border-pink-200 animate-float">
+      <div class="text-5xl mb-2" id="win-emoji">🐾</div>
+      <div class="inline-block bg-pink-100 text-pink-600 text-xs font-black px-3 py-1 rounded-full mb-1">🎉 成功夾到啦！</div>
+      <h2 id="win-name" class="text-2xl font-black text-slate-800 mb-1">粉嫩貓掌肉球</h2>
+      <p id="win-desc" class="text-xs sm:text-sm text-slate-500 mb-5">超柔軟慢回彈發泡材質，快來用力揉捏它！</p>
+      <div class="flex flex-col gap-2.5">
+        <button id="btn-start-squish" class="kawaii-btn w-full py-3.5 rounded-2xl bg-gradient-to-r from-pink-500 via-rose-400 to-amber-400 text-white font-black text-base shadow-lg shadow-pink-300/60 flex items-center justify-center gap-2">
+          <span>🤏 立即開始捏捏！(Squish It!)</span>
+        </button>
+        <button id="btn-keep-playing" class="kawaii-btn w-full py-2.5 rounded-2xl bg-white/80 text-slate-600 font-bold text-sm hover:bg-white">
+          繼續夾下一隻
+        </button>
+      </div>
+    </div>
+
+    <!-- 底部虛擬搖桿與下爪按鈕 -->
+    <div class="w-full max-w-2xl mx-auto flex items-end justify-between gap-4 pointer-events-auto">
+      <!-- 左側：方向鍵盤 (支援滑鼠/觸控長按) -->
+      <div class="glass-panel p-3 rounded-3xl grid grid-cols-3 gap-1.5 w-36 h-36 sm:w-40 sm:h-40 shadow-xl">
+        <div></div>
+        <button data-dir="up" class="ctrl-btn kawaii-btn bg-pink-100 hover:bg-pink-200 active:bg-pink-300 text-pink-600 rounded-2xl flex items-center justify-center text-xl font-black shadow-sm">▲</button>
+        <div></div>
+        <button data-dir="left" class="ctrl-btn kawaii-btn bg-pink-100 hover:bg-pink-200 active:bg-pink-300 text-pink-600 rounded-2xl flex items-center justify-center text-xl font-black shadow-sm">◀</button>
+        <div class="bg-pink-50 rounded-2xl flex items-center justify-center text-xs font-bold text-pink-300">MOVE</div>
+        <button data-dir="right" class="ctrl-btn kawaii-btn bg-pink-100 hover:bg-pink-200 active:bg-pink-300 text-pink-600 rounded-2xl flex items-center justify-center text-xl font-black shadow-sm">▶</button>
+        <div></div>
+        <button data-dir="down" class="ctrl-btn kawaii-btn bg-pink-100 hover:bg-pink-200 active:bg-pink-300 text-pink-600 rounded-2xl flex items-center justify-center text-xl font-black shadow-sm">▼</button>
+        <div></div>
+      </div>
+
+      <!-- 中間提示 (桌面版) -->
+      <div class="hidden md:flex flex-col items-center glass-panel px-4 py-2.5 rounded-2xl text-xs text-slate-500 font-medium text-center">
+        <span>⌨️ 鍵盤 <b class="text-pink-600">WASD / 方向鍵</b> 移動</span>
+        <span>按 <b class="text-pink-600">空白鍵 (Space)</b> 下爪 • 拖曳畫面可微調視角</span>
+      </div>
+
+      <!-- 右側：下爪大按鈕 -->
+      <div class="flex flex-col items-center">
+        <button id="btn-drop" class="kawaii-btn w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-gradient-to-b from-rose-400 to-pink-600 border-4 border-white text-white shadow-2xl shadow-pink-500/40 flex flex-col items-center justify-center">
+          <span class="text-2xl sm:text-3xl mb-0.5">🕹️</span>
+          <span class="text-base sm:text-lg font-black tracking-wider">下爪！</span>
+          <span class="text-[10px] font-bold opacity-85">DROP</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 模式二：捏捏樂特寫互動介面 ================= -->
+  <div id="ui-squish-mode" class="hidden fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-4 pb-6">
+    <!-- 頂部資訊列預留空間 -->
+    <div class="mt-14 sm:mt-16 flex justify-center">
+      <div class="glass-panel px-5 py-2 rounded-full flex items-center gap-3 pointer-events-auto">
+        <span id="squish-badge-emoji" class="text-2xl">🐾</span>
+        <div>
+          <h2 id="squish-title" class="text-sm sm:text-base font-black text-slate-800">粉嫩貓掌肉球</h2>
+          <p class="text-[11px] text-pink-600 font-bold">👆 直接在模型上「按壓、拖曳揉捏」，空白處拖曳可旋轉視角</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部控制面板 -->
+    <div class="w-full max-w-xl mx-auto glass-panel rounded-3xl p-4 pointer-events-auto shadow-2xl">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+        <!-- 材質回彈速度滑桿 -->
+        <div class="bg-white/70 rounded-2xl p-3">
+          <div class="flex justify-between text-xs font-bold mb-1.5">
+            <span class="text-slate-600">🫧 材質回彈感</span>
+            <span id="rebound-label" class="text-pink-600">超慢回彈記憶棉</span>
+          </div>
+          <input id="slider-rebound" type="range" min="1" max="10" value="3" class="w-full">
+        </div>
+        <!-- 捏捏按壓力度滑桿 -->
+        <div class="bg-white/70 rounded-2xl p-3">
+          <div class="flex justify-between text-xs font-bold mb-1.5">
+            <span class="text-slate-600">🤏 單指按壓範圍/力度</span>
+            <span id="force-label" class="text-amber-600">深層軟綿 (75%)</span>
+          </div>
+          <input id="slider-force" type="range" min="30" max="120" value="75" class="w-full">
+        </div>
+      </div>
+
+      <!-- 快捷互動按鈕列 -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <button id="btn-back-machine" class="kawaii-btn px-4 py-2.5 rounded-2xl bg-slate-800 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5">
+          <span>🕹️</span><span>回夾娃娃機</span>
+        </button>
+
+        <div class="flex items-center gap-2">
+          <button id="btn-full-squeeze" class="kawaii-btn px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-400 text-white text-xs sm:text-sm font-black shadow-md">
+            ✊ 一鍵全握爆捏！
+          </button>
+          <button id="btn-reset-shape" class="kawaii-btn px-3.5 py-2.5 rounded-2xl bg-pink-100 text-pink-600 text-xs sm:text-sm font-bold">
+            ✨ 恢復原狀
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 捏捏收藏盒側邊/彈出抽屜 ================= -->
+  <div id="collection-modal" class="hidden fixed inset-0 z-30 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel bg-white/95 rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border-4 border-pink-200 max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">🎁</span>
+          <h3 class="text-xl font-black text-slate-800">我的療癒捏捏收藏盒</h3>
+        </div>
+        <button id="btn-close-collection" class="kawaii-btn w-9 h-9 rounded-full bg-slate-100 text-slate-600 font-black flex items-center justify-center">✕</button>
+      </div>
+      <p class="text-xs text-slate-500 mb-3">點擊任一款捏捏即可拿出來盡情揉捏！（未夾到的款式也可先試玩體驗喔）</p>
+      <div id="collection-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3 overflow-y-auto pr-1 py-1">
+        <!-- 動態生成卡片 -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Web Audio API 擬真音效與背景音樂合成器 (無外部音檔，純程式碼合成)
+    // =========================================================================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.bgmTimer = null;
+        this.bgmStep = 0;
+        this.lastMoveSoundTime = 0;
+        this.lastSquishSoundTime = 0;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggle() {
+        this.enabled = !this.enabled;
+        if (!this.enabled) {
+          this.stopBGM();
+        } else {
+          this.init();
+          this.startBGM();
+        }
+        return this.enabled;
+      }
+
+      // 輕快八音盒背景旋律
+      startBGM() {
+        if (!this.enabled || this.bgmTimer) return;
+        const notes = [
+          523.25, 659.25, 783.99, 1046.50, 783.99, 659.25,
+          587.33, 698.46, 880.00, 987.77, 880.00, 698.46,
+          523.25, 659.25, 783.99, 880.00, 783.99, 659.25,
+          587.33, 493.88, 523.25, 0, 523.25, 0
+        ];
+        this.bgmTimer = setInterval(() => {
+          if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+          const freq = notes[this.bgmStep % notes.length];
+          this.bgmStep++;
+          if (freq > 0) {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.exponentialRampToValueAtTime(0.035, now + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.36);
+          }
+        }, 320);
+      }
+
+      stopBGM() {
+        if (this.bgmTimer) {
+          clearInterval(this.bgmTimer);
+          this.bgmTimer = null;
+        }
+      }
+
+      // 搖桿移動滴答聲
+      playMoveTick() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        if (now - this.lastMoveSoundTime < 0.09) return;
+        this.lastMoveSoundTime = now;
+
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.exponentialRampToValueAtTime(460, now + 0.04);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.055);
+      }
+
+      // 下爪機械滑輪聲
+      playDropSound() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(280, now);
+        osc.frequency.linearRampToValueAtTime(110, now + 0.55);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.6);
+      }
+
+      // 中獎歡呼和弦音效
+      playWinSound() {
+        if (!this.enabled) return;
+        this.init();
+        const chord = [523.25, 659.25, 783.99, 1046.50, 1318.51];
+        chord.forEach((freq, idx) => {
+          const now = this.ctx.currentTime + idx * 0.07;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.12, now + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.56);
+        });
+      }
+
+      // 擬真捏捏樂 ASMR 音效：結合發泡棉排氣沙沙聲 + Q彈啾啾聲
+      playSquishSound(intensity = 0.7, isRelease = false) {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        if (!isRelease && now - this.lastSquishSoundTime < 0.08) return;
+        this.lastSquishSoundTime = now;
+
+        // 1. 濾波白噪音模擬記憶棉氣孔排氣/回彈摩擦聲 (ASMR Foam Sound)
+        const bufferSize = Math.floor(this.ctx.sampleRate * (isRelease ? 0.35 : 0.22));
+        const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const output = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          output[i] = Math.random() * 2 - 1;
+        }
+        const whiteNoise = this.ctx.createBufferSource();
+        whiteNoise.buffer = noiseBuffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(isRelease ? 900 : 1400, now);
+        filter.frequency.exponentialRampToValueAtTime(isRelease ? 1800 : 650, now + (isRelease ? 0.32 : 0.2));
+        filter.Q.value = 3.5;
+
+        const noiseGain = this.ctx.createGain();
+        const vol = Math.min(0.25, 0.08 + intensity * 0.16);
+        noiseGain.gain.setValueAtTime(0.001, now);
+        noiseGain.gain.linearRampToValueAtTime(vol, now + 0.03);
+        noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + (isRelease ? 0.34 : 0.21));
+
+        whiteNoise.connect(filter);
+        filter.connect(noiseGain);
+        noiseGain.connect(this.ctx.destination);
+        whiteNoise.start(now);
+
+        // 2. 可愛高頻小啾啾聲 (Squeak)
+        if (!isRelease && intensity > 0.35) {
+          const osc = this.ctx.createOscillator();
+          const oscGain = this.ctx.createGain();
+          osc.type = 'sine';
+          const baseFreq = 580 + Math.random() * 220;
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.08);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.9, now + 0.16);
+
+          oscGain.gain.setValueAtTime(0.001, now);
+          oscGain.gain.linearRampToValueAtTime(0.045 * intensity, now + 0.03);
+          oscGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+
+          osc.connect(oscGain);
+          oscGain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.18);
+        }
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    // =========================================================================
+    // 2. 捏捏樂款式資料庫與 3D 程序化模型建構器 (支援高密度頂點軟Q形變)
+    // =========================================================================
+    const SQUISHY_CATALOG = [
+      {
+        id: 'cat_paw',
+        name: '粉嫩貓掌肉球',
+        emoji: '🐾',
+        desc: '立體粉紅肉球墊與雪白毛茸掌心，按下去超有肉感！',
+        colorHex: '#fff5f7',
+        accentHex: '#ff85a2',
+        roughness: 0.45,
+        metalness: 0.02
+      },
+      {
+        id: 'melon_pan',
+        name: '焦糖菠蘿麵包',
+        emoji: '🥯',
+        desc: '剛出爐的金黃格紋脆皮菠蘿麵包，散發療癒烘焙香氣。',
+        colorHex: '#f5a642',
+        accentHex: '#c96b18',
+        roughness: 0.65,
+        metalness: 0.0
+      },
+      {
+        id: 'toast_bread',
+        name: '微笑厚片吐司',
+        emoji: '🍞',
+        desc: '蓬鬆軟綿的生吐司造型，怎麼捏都會慢慢膨脹回來！',
+        colorHex: '#ffe6b3',
+        accentHex: '#b86b28',
+        roughness: 0.7,
+        metalness: 0.0
+      },
+      {
+        id: 'strawberry_daifuku',
+        name: '草莓大福麻糬',
+        emoji: '🍓',
+        desc: 'Q彈雪白麻糬外皮包覆酸甜多汁大草莓，軟糯滿分。',
+        colorHex: '#ffffff',
+        accentHex: '#ff3b6b',
+        roughness: 0.35,
+        metalness: 0.05
+      },
+      {
+        id: 'gummy_bear',
+        name: '水蜜桃小熊軟糖',
+        emoji: '🧸',
+        desc: '晶瑩剔透的果凍質感小熊，捏起來 Q 彈又解壓！',
+        colorHex: '#ff7eb3',
+        accentHex: '#ff477e',
+        roughness: 0.2,
+        metalness: 0.08
+      },
+      {
+        id: 'boba_tea',
+        name: '黑糖珍珠奶茶杯',
+        emoji: '🧋',
+        desc: '滿滿Q彈黑糖珍珠與香濃奶茶，杯身軟綿超好捏！',
+        colorHex: '#e3b27d',
+        accentHex: '#3d2314',
+        roughness: 0.3,
+        metalness: 0.05
+      },
+      {
+        id: 'chubby_seal',
+        name: '圓滾滾小海豹',
+        emoji: '🦭',
+        desc: '麻糬般圓潤的小海豹寶寶，肚皮是最棒的按壓點！',
+        colorHex: '#e8f1f5',
+        accentHex: '#5c768d',
+        roughness: 0.45,
+        metalness: 0.02
+      },
+      {
+        id: 'yellow_chick',
+        name: '布丁小黃雞',
+        emoji: '🐥',
+        desc: '鵝黃色絨毛感小雞團子，捏扁扁也超級可愛。',
+        colorHex: '#ffd93d',
+        accentHex: '#ff8400',
+        roughness: 0.5,
+        metalness: 0.0
+      }
+    ];
+
+    /**
+     * 建立高細分度的 3D 捏捏模型 (帶有頂點顏色與原始座標紀錄，供軟Q物理變形使用)
+     */
+    function createSquishyMesh(typeId, scale = 1.0) {
+      const config = SQUISHY_CATALOG.find(item => item.id === typeId) || SQUISHY_CATALOG[0];
+      // 使用高分段數的球體作為基礎變形網格，確保捏壓時有平滑細膩的凹陷曲線
+      const geo = new THREE.SphereGeometry(1, 56, 44);
+      const posAttr = geo.attributes.position;
+      const count = posAttr.count;
+      const colors = new Float32Array(count * 3);
+
+      const baseColor = new THREE.Color(config.colorHex);
+      const accentColor = new THREE.Color(config.accentHex);
+      const tempColor = new THREE.Color();
+
+      for (let i = 0; i < count; i++) {
+        let x = posAttr.getX(i);
+        let y = posAttr.getY(i);
+        let z = posAttr.getZ(i);
+
+        // 預設基底色
+        tempColor.copy(baseColor);
+
+        if (typeId === 'cat_paw') {
+          // 扁平貓掌造型 + 立體肉球凸起
+          z *= 0.48;
+          // 掌心下寬上略窄
+          if (y < 0) x *= 1.12;
+          // 中央大肉球凸起 (正面 z > 0)
+          const mainPadDist = Math.hypot(x * 1.1, (y + 0.18) * 1.2);
+          if (z > 0 && mainPadDist < 0.55) {
+            const bump = Math.cos((mainPadDist / 0.55) * Math.PI * 0.5) * 0.22;
+            z += bump;
+            tempColor.copy(accentColor);
+          }
+          // 四顆小趾頭肉球
+          const toes = [
+            { tx: -0.56, ty: 0.34 },
+            { tx: -0.20, ty: 0.56 },
+            { tx:  0.20, ty: 0.56 },
+            { tx:  0.56, ty: 0.34 }
+          ];
+          for (const t of toes) {
+            const d = Math.hypot((x - t.tx) * 1.3, (y - t.ty) * 1.1);
+            if (z > 0 && d < 0.26) {
+              z += Math.cos((d / 0.26) * Math.PI * 0.5) * 0.18;
+              tempColor.copy(accentColor);
+            }
+          }
+        } else if (typeId === 'melon_pan') {
+          // 半球形菠蘿麵包 + 格紋凹凸與焦糖烤色
+          if (y < 0) y *= 0.42;
+          else y *= 0.85;
+          x *= 1.15;
+          z *= 1.15;
+          if (y > -0.05) {
+            const grid = Math.sin(x * 11) * Math.sin(z * 11);
+            const dome = Math.max(0, y);
+            y += grid * 0.045 * dome;
+            x += Math.sign(x) * grid * 0.02 * dome;
+            z += Math.sign(z) * grid * 0.02 * dome;
+            // 格子凸起處烤得更金黃焦香
+            const roast = THREE.MathUtils.clamp(dome * 0.75 + grid * 0.25, 0, 1);
+            tempColor.lerp(accentColor, roast * 0.75);
+          } else {
+            tempColor.set('#fce3b4');
+          }
+        } else if (typeId === 'toast_bread') {
+          // 圓角方形厚片吐司 + 山形頂部 + 棕色吐司邊
+          const power = 3.2;
+          const nx = Math.sign(x) * Math.pow(Math.abs(x), 1 / power);
+          const ny = Math.sign(y) * Math.pow(Math.abs(y), 1 / power);
+          const nz = Math.sign(z) * Math.pow(Math.abs(z), 1 / power);
+          x = nx * 1.05;
+          y = ny * 1.12;
+          z = nz * 0.48;
+          // 吐司頂部蓬起
+          if (y > 0.5) {
+            x *= 1.06;
+          }
+          // 外圈吐司邊上色
+          if (Math.abs(z) < 0.36) {
+            tempColor.copy(accentColor);
+          } else {
+            // 正面微笑表情
+            const eyeL = Math.hypot(x + 0.3, y - 0.1);
+            const eyeR = Math.hypot(x - 0.3, y - 0.1);
+            const cheekL = Math.hypot(x + 0.48, y + 0.05);
+            const cheekR = Math.hypot(x - 0.48, y + 0.05);
+            if (z > 0 && (eyeL < 0.09 || eyeR < 0.09)) {
+              tempColor.set('#3b2314');
+            } else if (z > 0 && (cheekL < 0.14 || cheekR < 0.14)) {
+              tempColor.set('#ff8fa3');
+            }
+          }
+        } else if (typeId === 'strawberry_daifuku') {
+          // 圓潤大福麻糬 + 頂部露出鮮紅草莓尖與綠葉
+          x *= 1.12;
+          z *= 1.12;
+          y *= 0.88;
+          if (y > 0.35) {
+            // 頂部草莓突出
+            const r = Math.hypot(x, z);
+            if (r < 0.58) {
+              y += (0.58 - r) * 0.85;
+              tempColor.copy(accentColor);
+              // 草莓籽點綴
+              if (Math.sin(x * 28) * Math.sin(z * 28) > 0.65) {
+                tempColor.set('#ffe066');
+              }
+            }
+          }
+        } else if (typeId === 'gummy_bear') {
+          // 可愛立體小熊軟糖輪廓
+          z *= 0.62;
+          if (y > 0.25) {
+            // 頭部與耳朵
+            x *= 0.82;
+            const earL = Math.hypot(x + 0.45, y - 0.78);
+            const earR = Math.hypot(x - 0.45, y - 0.78);
+            if (earL < 0.28 || earR < 0.28) {
+              x *= 1.15;
+              y += 0.12;
+            }
+            // 小鼻子凸起
+            const nose = Math.hypot(x, y - 0.45);
+            if (z > 0 && nose < 0.22) {
+              z += 0.16;
+              tempColor.set('#ffc2d4');
+            }
+          } else {
+            // 圓滾滾肚子與手腳
+            x *= 1.05;
+            const belly = Math.hypot(x, y + 0.25);
+            if (z > 0 && belly < 0.5) {
+              z += 0.15;
+            }
+          }
+        } else if (typeId === 'boba_tea') {
+          // 珍珠奶茶杯造型 + 底部黑糖珍珠 + 頂部吸管凸起
+          const t = (y + 1) * 0.5; // 0 (底) ~ 1 (頂)
+          const radius = 0.68 + t * 0.26;
+          const rHoriz = Math.hypot(x, z);
+          if (rHoriz > 0.001) {
+            x = (x / rHoriz) * Math.min(rHoriz, 1) * radius;
+            z = (z / rHoriz) * Math.min(rHoriz, 1) * radius;
+          }
+          y *= 1.15;
+          // 頂部封口蓋與粗吸管
+          if (y > 0.98) {
+            tempColor.set('#ff8fab');
+            const straw = Math.hypot(x - 0.18, z - 0.1);
+            if (straw < 0.18) {
+              y += 0.45;
+              tempColor.set('#ff4d6d');
+            }
+          } else if (y < -0.35) {
+            // 底部一顆顆黑糖珍珠凸起
+            const pearl = Math.sin(x * 16) * Math.sin(y * 16) * Math.sin(z * 16);
+            if (pearl > 0.15) {
+              tempColor.copy(accentColor);
+              x *= 1.04;
+              z *= 1.04;
+            }
+          }
+        } else if (typeId === 'chubby_seal') {
+          // 胖嘟嘟小海豹團子 + 眼睛與小鬍鬚點點
+          x *= 1.25;
+          y *= 0.85;
+          z *= 1.02;
+          // 尾巴微微翹起
+          if (x < -0.7) {
+            y += (-x - 0.7) * 0.35;
+          }
+          // 正面五官 (在 +X 側臉部)
+          const eye1 = Math.hypot(z - 0.32, y - 0.15);
+          const eye2 = Math.hypot(z + 0.32, y - 0.15);
+          const nose = Math.hypot(z, y + 0.02);
+          if (x > 0.5) {
+            if (eye1 < 0.11 || eye2 < 0.11 || nose < 0.09) {
+              tempColor.set('#1e293b');
+            } else if (Math.hypot(z - 0.45, y + 0.05) < 0.16 || Math.hypot(z + 0.45, y + 0.05) < 0.16) {
+              tempColor.set('#ffb3c6');
+            }
+          }
+        } else if (typeId === 'yellow_chick') {
+          // 圓球布丁小雞 + 橘色小嘴巴 + 頭頂呆毛
+          x *= 1.02;
+          y *= 0.98;
+          z *= 1.02;
+          // 頭頂呆毛
+          if (y > 0.85 && Math.hypot(x, z) < 0.22) {
+            y += 0.22;
+          }
+          // 正面 (+Z) 嘴巴與眼睛
+          if (z > 0.5) {
+            const beak = Math.hypot(x * 0.8, (y + 0.02) * 1.4);
+            const eyeL = Math.hypot(x + 0.32, y - 0.16);
+            const eyeR = Math.hypot(x - 0.32, y - 0.16);
+            if (beak < 0.22) {
+              z += 0.22;
+              tempColor.copy(accentColor);
+            } else if (eyeL < 0.09 || eyeR < 0.09) {
+              tempColor.set('#2b2d42');
+            }
+          }
+        }
+
+        posAttr.setXYZ(i, x, y, z);
+        colors[i * 3] = tempColor.r;
+        colors[i * 3 + 1] = tempColor.g;
+        colors[i * 3 + 2] = tempColor.b;
+      }
+
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+
+      // 儲存原始頂點位置與速度，用於「慢回彈軟Q物理模擬」
+      const restPositions = new Float32Array(posAttr.array.length);
+      restPositions.set(posAttr.array);
+      const velocities = new Float32Array(posAttr.array.length);
+
+      const mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: config.roughness,
+        metalness: config.metalness,
+        flatShading: false
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.scale.setScalar(scale);
+
+      mesh.userData = {
+        typeId: config.id,
+        config: config,
+        restPositions: restPositions,
+        velocities: velocities,
+        baseScale: scale,
+        // 機台內物理參數
+        prizeId: Math.random().toString(36).slice(2),
+        bobOffset: Math.random() * Math.PI * 2
+      };
+
+      return mesh;
+    }
+
+    // =========================================================================
+    // 3. Three.js 主場景與狀態管理
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    container.appendChild(renderer.domElement);
+
+    // 燈光系統
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+    scene.add(ambientLight);
+
+    const mainDirLight = new THREE.DirectionalLight(0xfff5f8, 0.85);
+    mainDirLight.position.set(6, 12, 8);
+    mainDirLight.castShadow = true;
+    mainDirLight.shadow.mapSize.width = 1024;
+    mainDirLight.shadow.mapSize.height = 1024;
+    scene.add(mainDirLight);
+
+    const pinkRimLight = new THREE.PointLight(0xff85b3, 0.65, 25);
+    pinkRimLight.position.set(-5, 6, 4);
+    scene.add(pinkRimLight);
+
+    const warmFillLight = new THREE.PointLight(0xffe0a3, 0.5, 25);
+    warmFillLight.position.set(5, 3, -4);
+    scene.add(warmFillLight);
+
+    // 兩個獨立的場景群組：機台模式 vs 捏捏特寫模式
+    const machineGroup = new THREE.Group();
+    const squishStudioGroup = new THREE.Group();
+    squishStudioGroup.visible = false;
+    scene.add(machineGroup);
+    scene.add(squishStudioGroup);
+
+    // =========================================================================
+    // 4. 建構 3D 馬卡龍粉嫩夾娃娃機機台
+    // =========================================================================
+    const BOX_W = 5.4;
+    const BOX_D = 4.6;
+    const BOX_H = 4.8;
+    const FLOOR_Y = 0.0;
+
+    // 機台材質庫
+    const pastelPinkMat = new THREE.MeshStandardMaterial({ color: 0xff9ebb, roughness: 0.35 });
+    const pastelCreamMat = new THREE.MeshStandardMaterial({ color: 0xfff8f0, roughness: 0.4 });
+    const pastelMintMat = new THREE.MeshStandardMaterial({ color: 0xa8e6cf, roughness: 0.35 });
+    const neonPinkMat = new THREE.MeshStandardMaterial({
+      color: 0xff4d8d,
+      emissive: 0xff3377,
+      emissiveIntensity: 0.75,
+      roughness: 0.2
+    });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.18 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.16,
+      roughness: 0.08,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+
+    function buildClawMachine() {
+      // 1. 機台下半部底座櫃體
+      const baseGeo = new THREE.BoxGeometry(BOX_W + 0.5, 3.2, BOX_D + 0.5);
+      const baseMesh = new THREE.Mesh(baseGeo, pastelPinkMat);
+      baseMesh.position.set(0, -1.65, 0);
+      baseMesh.receiveShadow = true;
+      machineGroup.add(baseMesh);
+
+      // 底座奶油白裝飾腰線
+      const trimGeo = new THREE.BoxGeometry(BOX_W + 0.62, 0.35, BOX_D + 0.62);
+      const trimMesh = new THREE.Mesh(trimGeo, pastelCreamMat);
+      trimMesh.position.set(0, -0.15, 0);
+      machineGroup.add(trimMesh);
+
+      // 機台內部地板 (陳列區)
+      const innerFloorGeo = new THREE.BoxGeometry(BOX_W, 0.2, BOX_D);
+      const innerFloor = new THREE.Mesh(innerFloorGeo, pastelCreamMat);
+      innerFloor.position.set(0, -0.05, 0);
+      innerFloor.receiveShadow = true;
+      machineGroup.add(innerFloor);
+
+      // 2. 出貨口洞口 (位於左前方: x = -1.65, z = 1.35)
+      const chuteHoleGeo = new THREE.BoxGeometry(1.55, 0.24, 1.45);
+      const chuteHoleMat = new THREE.MeshStandardMaterial({ color: 0x3b2838, roughness: 0.8 });
+      const chuteHole = new THREE.Mesh(chuteHoleGeo, chuteHoleMat);
+      chuteHole.position.set(-1.65, -0.02, 1.35);
+      machineGroup.add(chuteHole);
+
+      // 出貨口圍欄擋板 (透明壓克力)
+      const wall1 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.65, 0.12), pastelMintMat);
+      wall1.position.set(-1.65, 0.32, 0.6);
+      machineGroup.add(wall1);
+
+      const wall2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.65, 1.5), pastelMintMat);
+      wall2.position.set(-0.85, 0.32, 1.35);
+      machineGroup.add(wall2);
+
+      // 外部取物口門洞裝飾
+      const outDoor = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.3, 0.2), new THREE.MeshStandardMaterial({ color: 0x4a3546 }));
+      outDoor.position.set(-1.65, -1.6, BOX_D / 2 + 0.22);
+      machineGroup.add(outDoor);
+
+      // 投幣器與搖桿面板裝飾 (機台前方)
+      const panelBox = new THREE.Mesh(new THREE.BoxGeometry(BOX_W + 0.55, 0.45, 0.9), pastelCreamMat);
+      panelBox.position.set(0, -0.35, BOX_D / 2 + 0.45);
+      panelBox.rotation.x = 0.18;
+      machineGroup.add(panelBox);
+
+      const coinSlot = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.65, 0.15), chromeMat);
+      coinSlot.position.set(1.6, -1.3, BOX_D / 2 + 0.26);
+      machineGroup.add(coinSlot);
+
+      // 面板上的小搖桿與大按鈕
+      const stickBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.1, 16), chromeMat);
+      stickBase.position.set(-0.6, -0.1, BOX_D / 2 + 0.55);
+      machineGroup.add(stickBase);
+      const stickBall = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 16), neonPinkMat);
+      stickBall.position.set(-0.6, 0.2, BOX_D / 2 + 0.55);
+      machineGroup.add(stickBall);
+
+      const panelBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.14, 20), neonPinkMat);
+      panelBtn.position.set(0.7, -0.1, BOX_D / 2 + 0.55);
+      machineGroup.add(panelBtn);
+
+      // 3. 四根立柱與霓虹燈飾條
+      const pillarPositions = [
+        [-BOX_W / 2 - 0.12, -BOX_D / 2 - 0.12],
+        [ BOX_W / 2 + 0.12, -BOX_D / 2 - 0.12],
+        [-BOX_W / 2 - 0.12,  BOX_D / 2 + 0.12],
+        [ BOX_W / 2 + 0.12,  BOX_D / 2 + 0.12]
+      ];
+      pillarPositions.forEach(([px, pz]) => {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, BOX_H, 0.28), pastelPinkMat);
+        pillar.position.set(px, BOX_H / 2, pz);
+        machineGroup.add(pillar);
+
+        // 內側霓虹燈條
+        const neonStrip = new THREE.Mesh(new THREE.BoxGeometry(0.08, BOX_H - 0.2, 0.08), neonPinkMat);
+        neonStrip.position.set(px * 0.94, BOX_H / 2, pz * 0.94);
+        machineGroup.add(neonStrip);
+      });
+
+      // 4. 機台頂部招牌頂蓋
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(BOX_W + 0.6, 0.85, BOX_D + 0.6), pastelPinkMat);
+      roof.position.set(0, BOX_H + 0.42, 0);
+      machineGroup.add(roof);
+
+      const crownSign = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.65, 0.25), neonPinkMat);
+      crownSign.position.set(0, BOX_H + 0.95, BOX_D / 2 + 0.1);
+      machineGroup.add(crownSign);
+
+      // 5. 透明壓克力玻璃罩 (四面)
+      const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(BOX_W, BOX_H), glassMat);
+      frontGlass.position.set(0, BOX_H / 2, BOX_D / 2);
+      machineGroup.add(frontGlass);
+
+      const backWall = new THREE.Mesh(
+        new THREE.PlaneGeometry(BOX_W, BOX_H),
+        new THREE.MeshStandardMaterial({ color: 0xffe8f0, roughness: 0.6 })
+      );
+      backWall.position.set(0, BOX_H / 2, -BOX_D / 2);
+      machineGroup.add(backWall);
+
+      const leftGlass = new THREE.Mesh(new THREE.PlaneGeometry(BOX_D, BOX_H), glassMat);
+      leftGlass.rotation.y = Math.PI / 2;
+      leftGlass.position.set(-BOX_W / 2, BOX_H / 2, 0);
+      machineGroup.add(leftGlass);
+
+      const rightGlass = new THREE.Mesh(new THREE.PlaneGeometry(BOX_D, BOX_H), glassMat);
+      rightGlass.rotation.y = -Math.PI / 2;
+      rightGlass.position.set(BOX_W / 2, BOX_H / 2, 0);
+      machineGroup.add(rightGlass);
+    }
+
+    buildClawMachine();
+
+    // =========================================================================
+    // 5. 建構 3D 天車軌道與三爪機械爪
+    // =========================================================================
+    const gantryRailX = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, BOX_W - 0.3, 12), chromeMat);
+    gantryRailX.rotation.z = Math.PI / 2;
+    gantryRailX.position.set(0, BOX_H - 0.35, 0);
+    machineGroup.add(gantryRailX);
+
+    const clawAssembly = new THREE.Group();
+    clawAssembly.position.set(0, BOX_H - 0.35, 0);
+    machineGroup.add(clawAssembly);
+
+    // 天車滑塊馬達盒
+    const trolleyBox = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.4, 0.65), pastelMintMat);
+    clawAssembly.add(trolleyBox);
+
+    // 伸縮鋼索
+    const cableGeo = new THREE.CylinderGeometry(0.03, 0.03, 1, 8);
+    const cableMesh = new THREE.Mesh(cableGeo, chromeMat);
+    cableMesh.position.y = -0.5;
+    clawAssembly.add(cableMesh);
+
+    // 爪頭本體
+    const clawHead = new THREE.Group();
+    clawHead.position.y = -0.85;
+    clawAssembly.add(clawHead);
+
+    const clawHub = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.32, 16), pastelPinkMat);
+    clawHead.add(clawHub);
+
+    // 三支機械爪臂
+    const clawFingers = [];
+    for (let i = 0; i < 3; i++) {
+      const angle = (i * Math.PI * 2) / 3;
+      const pivot = new THREE.Group();
+      pivot.rotation.y = angle;
+      pivot.position.y = -0.1;
+
+      const armGroup = new THREE.Group();
+      // 上段爪臂
+      const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.1), chromeMat);
+      upperArm.position.set(0.24, -0.22, 0);
+      upperArm.rotation.z = 0.42;
+      armGroup.add(upperArm);
+
+      // 下段爪尖
+      const lowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.52, 0.09), neonPinkMat);
+      lowerArm.position.set(0.32, -0.64, 0);
+      lowerArm.rotation.z = -0.35;
+      armGroup.add(lowerArm);
+
+      pivot.add(armGroup);
+      clawHead.add(pivot);
+      clawFingers.push(armGroup);
+    }
+
+    // 設定爪子張開角度 (0 = 緊閉, 1 = 完全張開)
+    let clawOpenness = 0.75;
+    function updateClawFingers() {
+      const rot = THREE.MathUtils.lerp(-0.28, 0.48, clawOpenness);
+      clawFingers.forEach(arm => {
+        arm.rotation.z = rot;
+      });
+    }
+    updateClawFingers();
+
+    // =========================================================================
+    // 6. 在機台內陳設多款 3D 捏捏樂獎品
+    // =========================================================================
+    let machinePrizes = [];
+
+    function populateMachinePrizes() {
+      // 清除舊有獎品
+      machinePrizes.forEach(p => machineGroup.remove(p));
+      machinePrizes = [];
+
+      // 擺放位置網格 (避開左前方出貨口 x < -0.75 && z > 0.5)
+      const spots = [
+        { x:  0.15, z:  1.35, type: 'cat_paw' },
+        { x:  1.45, z:  1.30, type: 'strawberry_daifuku' },
+        { x: -1.55, z: -0.35, type: 'melon_pan' },
+        { x: -0.15, z:  0.05, type: 'toast_bread' },
+        { x:  1.35, z: -0.10, type: 'gummy_bear' },
+        { x: -1.50, z: -1.45, type: 'boba_tea' },
+        { x:  0.05, z: -1.35, type: 'chubby_seal' },
+        { x:  1.50, z: -1.40, type: 'yellow_chick' },
+        // 疊放第二層增加豐富感
+        { x:  0.75, z:  0.65, type: 'cat_paw' },
+        { x: -0.75, z: -0.95, type: 'strawberry_daifuku' },
+        { x:  0.75, z: -0.85, type: 'melon_pan' }
+      ];
+
+      spots.forEach((spot, idx) => {
+        const isSecondLayer = idx >= 8;
+        const mesh = createSquishyMesh(spot.type, 0.54);
+        mesh.position.set(
+          spot.x + (Math.random() - 0.5) * 0.15,
+          isSecondLayer ? 0.95 : 0.46,
+          spot.z + (Math.random() - 0.5) * 0.15
+        );
+        mesh.rotation.set(
+          (Math.random() - 0.5) * 0.35,
+          Math.random() * Math.PI * 2,
+          (Math.random() - 0.5) * 0.35
+        );
+        mesh.userData.baseY = mesh.position.y;
+        machineGroup.add(mesh);
+        machinePrizes.push(mesh);
+      });
+    }
+
+    populateMachinePrizes();
+
+    // =========================================================================
+    // 7. 夾娃娃機遊戲狀態機與物理邏輯
+    // =========================================================================
+    const CLAW_LIMIT_X = 2.05;
+    const CLAW_LIMIT_Z = 1.75;
+    const CHUTE_POS = new THREE.Vector3(-1.65, 0, 1.35);
+
+    const clawState = {
+      phase: 'IDLE', // IDLE | DROPPING | GRABBING | RISING | RETURNING | RELEASING
+      x: 0.2,
+      z: 0.2,
+      cableLength: 0.85,
+      grabbedPrize: null,
+      timer: 0,
+      moveInput: { left: false, right: false, up: false, down: false }
+    };
+
+    const collectedIds = new Set(['cat_paw']); // 預設收藏盒裡先送一隻貓掌可隨時體驗
+    let latestWonType = 'cat_paw';
+
+    function updateCollectionBadge() {
+      document.getElementById('collection-count').textContent = collectedIds.size;
+    }
+    updateCollectionBadge();
+
+    function showToast(icon, text) {
+      const banner = document.getElementById('toast-banner');
+      document.getElementById('toast-icon').textContent = icon;
+      document.getElementById('toast-text').textContent = text;
+      banner.classList.remove('opacity-0', '-translate-y-3');
+      clearTimeout(banner._timer);
+      banner._timer = setTimeout(() => {
+        banner.classList.add('opacity-0', '-translate-y-3');
+      }, 2400);
+    }
+
+    // 觸發下爪
+    function triggerDropClaw() {
+      if (appMode !== 'CLAW') return;
+      if (clawState.phase !== 'IDLE') return;
+      if (!document.getElementById('win-modal').classList.contains('hidden')) return;
+
+      sound.init();
+      sound.startBGM();
+      sound.playDropSound();
+
+      clawState.phase = 'DROPPING';
+      clawState.grabbedPrize = null;
+      clawState.timer = 0;
+    }
+
+    // 檢查爪子下方是否有可抓取的捏捏
+    function checkClawCatch() {
+      const clawWorldX = clawState.x;
+      const clawWorldZ = clawState.z;
+      let bestPrize = null;
+      let bestDist = 0.92; // 友善抓取半徑，讓玩家有良好成就感
+
+      for (const prize of machinePrizes) {
+        const dx = prize.position.x - clawWorldX;
+        const dz = prize.position.z - clawWorldZ;
+        const dist = Math.hypot(dx, dz);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestPrize = prize;
+        }
+      }
+      return bestPrize;
+    }
+
+    // 更新夾娃娃機每幀動畫
+    function updateClawMachine(dt, elapsed) {
+      const speed = 2.6;
+
+      // 1. IDLE 狀態：玩家控制天車移動
+      if (clawState.phase === 'IDLE') {
+        let moved = false;
+        if (clawState.moveInput.left)  { clawState.x -= speed * dt; moved = true; }
+        if (clawState.moveInput.right) { clawState.x += speed * dt; moved = true; }
+        if (clawState.moveInput.up)    { clawState.z -= speed * dt; moved = true; }
+        if (clawState.moveInput.down)  { clawState.z += speed * dt; moved = true; }
+
+        clawState.x = THREE.MathUtils.clamp(clawState.x, -CLAW_LIMIT_X, CLAW_LIMIT_X);
+        clawState.z = THREE.MathUtils.clamp(clawState.z, -CLAW_LIMIT_Z, CLAW_LIMIT_Z);
+
+        if (moved) sound.playMoveTick();
+
+        // 輕微呼吸起伏讓捏捏看起來很Q彈
+        machinePrizes.forEach(p => {
+          if (p !== clawState.grabbedPrize) {
+            p.position.y = p.userData.baseY + Math.sin(elapsed * 2.5 + p.userData.bobOffset) * 0.015;
+          }
+        });
+      }
+
+      // 2. DROPPING 狀態：鋼索伸長下降
+      else if (clawState.phase === 'DROPPING') {
+        clawOpenness = THREE.MathUtils.lerp(clawOpenness, 0.95, dt * 8);
+        clawState.cableLength += 3.2 * dt;
+        const targetDepth = 3.55;
+        if (clawState.cableLength >= targetDepth) {
+          clawState.cableLength = targetDepth;
+          clawState.phase = 'GRABBING';
+          clawState.timer = 0;
+          clawState.grabbedPrize = checkClawCatch();
+        }
+      }
+
+      // 3. GRABBING 狀態：爪子閉合夾住
+      else if (clawState.phase === 'GRABBING') {
+        clawState.timer += dt;
+        clawOpenness = THREE.MathUtils.lerp(clawOpenness, clawState.grabbedPrize ? 0.22 : 0.05, dt * 9);
+        if (clawState.timer >= 0.55) {
+          clawState.phase = 'RISING';
+        }
+      }
+
+      // 4. RISING 狀態：爪子上升
+      else if (clawState.phase === 'RISING') {
+        clawState.cableLength -= 2.8 * dt;
+        if (clawState.grabbedPrize) {
+          // 帶有微微真實晃動感
+          const wobble = Math.sin(elapsed * 18) * 0.04;
+          clawState.grabbedPrize.position.set(
+            clawState.x + wobble,
+            (BOX_H - 0.35) - clawState.cableLength - 0.55,
+            clawState.z
+          );
+        }
+        if (clawState.cableLength <= 0.85) {
+          clawState.cableLength = 0.85;
+          if (clawState.grabbedPrize) {
+            clawState.phase = 'RETURNING';
+          } else {
+            showToast('💨', '差一點點就夾到了！再試一次吧～');
+            clawState.phase = 'IDLE';
+            clawOpenness = 0.75;
+          }
+        }
+      }
+
+      // 5. RETURNING 狀態：移回出貨口上方
+      else if (clawState.phase === 'RETURNING') {
+        const dx = CHUTE_POS.x - clawState.x;
+        const dz = CHUTE_POS.z - clawState.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.08) {
+          clawState.x += (dx / dist) * 2.5 * dt;
+          clawState.z += (dz / dist) * 2.5 * dt;
+          if (clawState.grabbedPrize) {
+            const wobble = Math.sin(elapsed * 16) * 0.05;
+            clawState.grabbedPrize.position.set(
+              clawState.x + wobble,
+              (BOX_H - 0.35) - clawState.cableLength - 0.55,
+              clawState.z
+            );
+          }
+        } else {
+          clawState.x = CHUTE_POS.x;
+          clawState.z = CHUTE_POS.z;
+          clawState.phase = 'RELEASING';
+          clawState.timer = 0;
+        }
+      }
+
+      // 6. RELEASING 狀態：張開爪子，捏捏掉入出貨口並慶祝
+      else if (clawState.phase === 'RELEASING') {
+        clawState.timer += dt;
+        clawOpenness = THREE.MathUtils.lerp(clawOpenness, 0.95, dt * 10);
+        if (clawState.grabbedPrize) {
+          clawState.grabbedPrize.position.y -= 5.5 * dt;
+          clawState.grabbedPrize.rotation.x += 4 * dt;
+        }
+        if (clawState.timer >= 0.65) {
+          const wonPrize = clawState.grabbedPrize;
+          if (wonPrize) {
+            const typeId = wonPrize.userData.typeId;
+            latestWonType = typeId;
+            collectedIds.add(typeId);
+            updateCollectionBadge();
+
+            // 從機台移除該獎品
+            machineGroup.remove(wonPrize);
+            machinePrizes = machinePrizes.filter(p => p !== wonPrize);
+            if (machinePrizes.length <= 2) {
+              populateMachinePrizes();
+            }
+
+            // 顯示中獎視窗與慶祝特效
+            openWinModal(typeId);
+          }
+          clawState.grabbedPrize = null;
+          clawState.phase = 'IDLE';
+          clawOpenness = 0.75;
+        }
+      }
+
+      // 同步更新天車與鋼索位置
+      gantryRailX.position.z = clawState.z;
+      clawAssembly.position.set(clawState.x, BOX_H - 0.35, clawState.z);
+      cableMesh.scale.y = clawState.cableLength;
+      cableMesh.position.y = -clawState.cableLength / 2;
+      clawHead.position.y = -clawState.cableLength;
+      updateClawFingers();
+    }
+
+    // =========================================================================
+    // 8. 捏捏樂特寫互動室 (Squishy Studio) 與軟 Q 頂點物理引擎
+    // =========================================================================
+    let activeSquishyMesh = null;
+    let studioPedestal = null;
+
+    function buildSquishStudio() {
+      // 柔和療癒圓形展示台
+      const padGeo = new THREE.CylinderGeometry(2.3, 2.5, 0.35, 48);
+      const padMat = new THREE.MeshStandardMaterial({ color: 0xfff0f5, roughness: 0.4 });
+      studioPedestal = new THREE.Mesh(padGeo, padMat);
+      studioPedestal.position.set(0, -1.65, 0);
+      studioPedestal.receiveShadow = true;
+      squishStudioGroup.add(studioPedestal);
+
+      const ringGeo = new THREE.TorusGeometry(2.35, 0.06, 16, 64);
+      const ringMesh = new THREE.Mesh(ringGeo, neonPinkMat);
+      ringMesh.rotation.x = Math.PI / 2;
+      ringMesh.position.set(0, -1.48, 0);
+      squishStudioGroup.add(ringMesh);
+    }
+    buildSquishStudio();
+
+    function loadSquishyToStudio(typeId) {
+      if (activeSquishyMesh) {
+        squishStudioGroup.remove(activeSquishyMesh);
+      }
+      activeSquishyMesh = createSquishyMesh(typeId, 1.45);
+      activeSquishyMesh.position.set(0, 0.05, 0);
+      squishStudioGroup.add(activeSquishyMesh);
+
+      const cfg = activeSquishyMesh.userData.config;
+      document.getElementById('squish-badge-emoji').textContent = cfg.emoji;
+      document.getElementById('squish-title').textContent = cfg.name;
+    }
+
+    // 軟Q物理參數
+    let reboundStiffness = 14.0; // 回彈彈性係數 (越小越像超慢回彈記憶棉)
+    let reboundDamping = 0.86;   // 阻尼
+    let pressRadius = 1.05;      // 按壓影響半徑
+    let pressDepth = 0.62;       // 按壓凹陷深度
+
+    // 滑桿事件綁定
+    const sliderRebound = document.getElementById('slider-rebound');
+    const sliderForce = document.getElementById('slider-force');
+
+    sliderRebound.addEventListener('input', (e) => {
+      const val = Number(e.target.value);
+      const label = document.getElementById('rebound-label');
+      if (val <= 3) {
+        reboundStiffness = 9 + val * 2.5;
+        reboundDamping = 0.84;
+        label.textContent = '超慢回彈記憶棉';
+      } else if (val <= 7) {
+        reboundStiffness = 22 + val * 3;
+        reboundDamping = 0.87;
+        label.textContent = '軟綿發泡海綿';
+      } else {
+        reboundStiffness = 55 + val * 5;
+        reboundDamping = 0.90;
+        label.textContent = 'Q彈水感果凍';
+      }
+    });
+
+    sliderForce.addEventListener('input', (e) => {
+      const val = Number(e.target.value);
+      pressDepth = (val / 100) * 0.78;
+      pressRadius = 0.75 + (val / 100) * 0.45;
+      document.getElementById('force-label').textContent = `深層軟綿 (${val}%)`;
+    });
+
+    /**
+     * 核心軟Q形變演算法：對局部座標 hitPoint 施加壓力場，產生凹陷 + 體積守恆向外鼓起
+     */
+    function applySquishImpulse(mesh, localHitPoint, localNormal, strength = 1.0) {
+      if (!mesh) return;
+      const geo = mesh.geometry;
+      const posAttr = geo.attributes.position;
+      const { restPositions, velocities } = mesh.userData;
+      const count = posAttr.count;
+
+      // 按壓方向 (朝向模型內部)
+      const pushDir = localNormal.clone().negate().normalize();
+      if (pushDir.lengthSq() < 0.01) {
+        pushDir.copy(localHitPoint).negate().normalize();
+      }
+
+      for (let i = 0; i < count; i++) {
+        const idx = i * 3;
+        const rx = restPositions[idx];
+        const ry = restPositions[idx + 1];
+        const rz = restPositions[idx + 2];
+
+        const dx = rx - localHitPoint.x;
+        const dy = ry - localHitPoint.y;
+        const dz = rz - localHitPoint.z;
+        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+        if (dist < pressRadius) {
+          // 中心凹陷：高斯平滑衰減
+          const falloff = Math.cos((dist / pressRadius) * Math.PI * 0.5);
+          const indent = falloff * falloff * pressDepth * strength;
+
+          const targetX = rx + pushDir.x * indent;
+          const targetY = ry + pushDir.y * indent;
+          const targetZ = rz + pushDir.z * indent;
+
+          // 直接推入目標形變位置，產生即時軟陷手感
+          posAttr.setXYZ(
+            i,
+            THREE.MathUtils.lerp(posAttr.getX(i), targetX, 0.45),
+            THREE.MathUtils.lerp(posAttr.getY(i), targetY, 0.45),
+            THREE.MathUtils.lerp(posAttr.getZ(i), targetZ, 0.45)
+          );
+        } else if (dist < pressRadius * 2.1) {
+          // 外圍體積守恆鼓起 (Bulge)：被擠壓的發泡棉向四周膨脹！
+          const ringFactor = Math.sin(((dist - pressRadius) / (pressRadius * 1.1)) * Math.PI);
+          const bulge = ringFactor * pressDepth * 0.24 * strength;
+          const len = Math.sqrt(rx * rx + ry * ry + rz * rz) || 1;
+          velocities[idx]     += (rx / len) * bulge * 12;
+          velocities[idx + 1] += (ry / len) * bulge * 12;
+          velocities[idx + 2] += (rz / len) * bulge * 12;
+        }
+      }
+
+      posAttr.needsUpdate = true;
+      geo.computeVertexNormals();
+    }
+
+    /**
+     * 一鍵全握爆捏特效：模擬雙手把整顆捏捏握扁
+     */
+    function triggerFullSqueeze() {
+      if (!activeSquishyMesh) return;
+      sound.playSquishSound(1.0, false);
+
+      const geo = activeSquishyMesh.geometry;
+      const posAttr = geo.attributes.position;
+      const { restPositions, velocities } = activeSquishyMesh.userData;
+      const count = posAttr.count;
+
+      for (let i = 0; i < count; i++) {
+        const idx = i * 3;
+        const rx = restPositions[idx];
+        const ry = restPositions[idx + 1];
+        const rz = restPositions[idx + 2];
+
+        // 沿著左右與前後擠扁，上下微微拉長
+        const squeezeX = rx * 0.48 + Math.sin(ry * 5) * 0.08;
+        const squeezeY = ry * 1.18;
+        const squeezeZ = rz * 0.55;
+
+        posAttr.setXYZ(i, squeezeX, squeezeY, squeezeZ);
+        velocities[idx] = 0;
+        velocities[idx + 1] = 0;
+        velocities[idx + 2] = 0;
+      }
+      posAttr.needsUpdate = true;
+      geo.computeVertexNormals();
+    }
+
+    /**
+     * 恢復原狀
+     */
+    function resetSquishyShape() {
+      if (!activeSquishyMesh) return;
+      sound.playSquishSound(0.6, true);
+      const geo = activeSquishyMesh.geometry;
+      const posAttr = geo.attributes.position;
+      const { restPositions, velocities } = activeSquishyMesh.userData;
+      posAttr.array.set(restPositions);
+      velocities.fill(0);
+      posAttr.needsUpdate = true;
+      geo.computeVertexNormals();
+    }
+
+    /**
+     * 每幀更新慢回彈彈性物理 (Spring-Damper Memory Foam Physics)
+     */
+    function updateSquishyPhysics(dt) {
+      if (!activeSquishyMesh) return;
+      const safeDt = Math.min(dt, 0.04);
+      const geo = activeSquishyMesh.geometry;
+      const posAttr = geo.attributes.position;
+      const { restPositions, velocities } = activeSquishyMesh.userData;
+      const count = posAttr.count;
+      let anyMoved = false;
+
+      for (let i = 0; i < count; i++) {
+        const idx = i * 3;
+        const cx = posAttr.getX(i);
+        const cy = posAttr.getY(i);
+        const cz = posAttr.getZ(i);
+
+        const rx = restPositions[idx];
+        const ry = restPositions[idx + 1];
+        const rz = restPositions[idx + 2];
+
+        const dx = rx - cx;
+        const dy = ry - cy;
+        const dz = rz - cz;
+
+        if (Math.abs(dx) > 0.0005 || Math.abs(dy) > 0.0005 || Math.abs(dz) > 0.0005 ||
+            Math.abs(velocities[idx]) > 0.001) {
+          anyMoved = true;
+
+          // 如果目前正被手指按住，回彈力減弱，放開後才全力慢回彈
+          const springFactor = isSquishingModel ? reboundStiffness * 0.15 : reboundStiffness;
+
+          velocities[idx]     = (velocities[idx]     + dx * springFactor * safeDt) * reboundDamping;
+          velocities[idx + 1] = (velocities[idx + 1] + dy * springFactor * safeDt) * reboundDamping;
+          velocities[idx + 2] = (velocities[idx + 2] + dz * springFactor * safeDt) * reboundDamping;
+
+          posAttr.setXYZ(
+            i,
+            cx + velocities[idx] * safeDt,
+            cy + velocities[idx + 1] * safeDt,
+            cz + velocities[idx + 2] * safeDt
+          );
+        }
+      }
+
+      if (anyMoved) {
+        posAttr.needsUpdate = true;
+        geo.computeVertexNormals();
+      }
+    }
+
+    // =========================================================================
+    // 9. 滑鼠與觸控光線投射 (Raycasting) 與攝影機視角控制
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+
+    let appMode = 'CLAW'; // 'CLAW' | 'SQUISH'
+    let isPointerDown = false;
+    let isSquishingModel = false;
+    let isRotatingCamera = false;
+    let prevPointer = { x: 0, y: 0 };
+
+    // 機台視角軌道參數
+    let machineCamYaw = 0.0;
+    let machineCamPitch = 0.28;
+
+    // 捏捏特寫旋轉參數
+    let studioRotY = 0.0;
+    let studioRotX = 0.12;
+
+    function updatePointerNDC(clientX, clientY) {
+      pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+    }
+
+    function trySquishAtPointer(clientX, clientY) {
+      if (appMode !== 'SQUISH' || !activeSquishyMesh) return false;
+      updatePointerNDC(clientX, clientY);
+      raycaster.setFromCamera(pointerNDC, camera);
+      const intersects = raycaster.intersectObject(activeSquishyMesh, false);
+      if (intersects.length > 0) {
+        const hit = intersects[0];
+        const localPoint = activeSquishyMesh.worldToLocal(hit.point.clone());
+        const localNormal = hit.face ? hit.face.normal.clone() : localPoint.clone().normalize();
+        applySquishImpulse(activeSquishyMesh, localPoint, localNormal, 1.0);
+        sound.playSquishSound(pressDepth / 0.78, false);
+        return true;
+      }
+      return false;
+    }
+
+    const domElem = renderer.domElement;
+
+    domElem.addEventListener('pointerdown', (e) => {
+      sound.init();
+      isPointerDown = true;
+      prevPointer = { x: e.clientX, y: e.clientY };
+
+      if (appMode === 'SQUISH') {
+        // 先判斷是否點在捏捏模型上，若點在模型上則執行「捏壓」，若點在空白處則「旋轉展示台」
+        const hitModel = trySquishAtPointer(e.clientX, e.clientY);
+        isSquishingModel = hitModel;
+        isRotatingCamera = !hitModel;
+      } else {
+        isRotatingCamera = true;
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isPointerDown) return;
+      const dx = e.clientX - prevPointer.x;
+      const dy = e.clientY - prevPointer.y;
+      prevPointer = { x: e.clientX, y: e.clientY };
+
+      if (appMode === 'SQUISH') {
+        if (isSquishingModel) {
+          // 拖曳揉捏：持續對游標經過的表面施加壓力！
+          trySquishAtPointer(e.clientX, e.clientY);
+        } else if (isRotatingCamera) {
+          studioRotY += dx * 0.012;
+          studioRotX = THREE.MathUtils.clamp(studioRotX + dy * 0.01, -0.75, 0.85);
+        }
+      } else if (appMode === 'CLAW' && isRotatingCamera) {
+        machineCamYaw = THREE.MathUtils.clamp(machineCamYaw - dx * 0.006, -0.55, 0.55);
+        machineCamPitch = THREE.MathUtils.clamp(machineCamPitch + dy * 0.005, 0.08, 0.55);
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (isSquishingModel) {
+        // 放開手指時播放慢回彈吸氣聲
+        sound.playSquishSound(0.65, true);
+      }
+      isPointerDown = false;
+      isSquishingModel = false;
+      isRotatingCamera = false;
+    });
+
+    // =========================================================================
+    // 10. 模式切換、中獎彈窗、收藏盒與彩帶特效
+    // =========================================================================
+    function switchMode(newMode, squishyTypeId = null) {
+      appMode = newMode;
+      const uiClaw = document.getElementById('ui-claw-mode');
+      const uiSquish = document.getElementById('ui-squish-mode');
+      const btnRestock = document.getElementById('btn-restock');
+      const subtitle = document.getElementById('mode-subtitle');
+
+      if (newMode === 'CLAW') {
+        machineGroup.visible = true;
+        squishStudioGroup.visible = false;
+        uiClaw.classList.remove('hidden');
+        uiSquish.classList.add('hidden');
+        btnRestock.classList.remove('hidden');
+        subtitle.textContent = '移動天車夾取你喜歡的捏捏！';
+      } else {
+        machineGroup.visible = false;
+        squishStudioGroup.visible = true;
+        uiClaw.classList.add('hidden');
+        uiSquish.classList.remove('hidden');
+        btnRestock.classList.add('hidden');
+        subtitle.textContent = '療癒捏捏特寫模式 • 盡情揉捏釋放壓力';
+
+        studioRotY = 0;
+        studioRotX = 0.12;
+        loadSquishyToStudio(squishyTypeId || latestWonType);
+      }
+    }
+
+    function openWinModal(typeId) {
+      const cfg = SQUISHY_CATALOG.find(c => c.id === typeId) || SQUISHY_CATALOG[0];
+      document.getElementById('win-emoji').textContent = cfg.emoji;
+      document.getElementById('win-name').textContent = cfg.name;
+      document.getElementById('win-desc').textContent = cfg.desc;
+      document.getElementById('win-modal').classList.remove('hidden');
+      sound.playWinSound();
+      launchConfetti();
+    }
+
+    // 彩帶慶祝粒子系統
+    const confettiCanvas = document.getElementById('confetti-canvas');
+    const cCtx = confettiCanvas.getContext('2d');
+    let confettiParticles = [];
+
+    function resizeConfetti() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeConfetti);
+    resizeConfetti();
+
+    function launchConfetti() {
+      const colors = ['#ff6b9d', '#ffd166', '#06d6a0', '#118ab2', '#ff9ebb', '#c77dff'];
+      for (let i = 0; i < 90; i++) {
+        confettiParticles.push({
+          x: window.innerWidth * 0.5 + (Math.random() - 0.5) * 180,
+          y: window.innerHeight * 0.45,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -Math.random() * 13 - 4,
+          size: Math.random() * 8 + 5,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          rot: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * 0.25,
+          life: 1.0
+        });
+      }
+    }
+
+    function updateAndDrawConfetti() {
+      cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      for (let i = confettiParticles.length - 1; i >= 0; i--) {
+        const p = confettiParticles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.35; // 重力
+        p.rot += p.vRot;
+        p.life -= 0.012;
+
+        if (p.life <= 0 || p.y > confettiCanvas.height + 30) {
+          confettiParticles.splice(i, 1);
+          continue;
+        }
+
+        cCtx.save();
+        cCtx.translate(p.x, p.y);
+        cCtx.rotate(p.rot);
+        cCtx.globalAlpha = Math.max(0, p.life);
+        cCtx.fillStyle = p.color;
+        cCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+        cCtx.restore();
+      }
+    }
+
+    // 渲染收藏盒列表
+    function renderCollectionGrid() {
+      const grid = document.getElementById('collection-grid');
+      grid.innerHTML = '';
+      SQUISHY_CATALOG.forEach(item => {
+        const owned = collectedIds.has(item.id);
+        const card = document.createElement('button');
+        card.className = `kawaii-btn p-3 rounded-2xl border-2 text-left flex flex-col items-center justify-between transition ${
+          owned
+            ? 'bg-gradient-to-b from-pink-50 to-white border-pink-300 shadow-sm'
+            : 'bg-slate-50/80 border-slate-200 opacity-80'
+        }`;
+        card.innerHTML = `
+          <div class="w-full flex justify-between items-center mb-1">
+            <span class="text-[10px] font-black px-2 py-0.5 rounded-full ${
+              owned ? 'bg-pink-500 text-white' : 'bg-slate-200 text-slate-600'
+            }">${owned ? '已收藏' : '試玩體驗'}</span>
+          </div>
+          <div class="text-4xl my-1.5">${item.emoji}</div>
+          <div class="text-xs font-black text-slate-800 text-center">${item.name}</div>
+          <div class="mt-2 text-[11px] font-bold text-pink-600">點擊捏捏 🤏</div>
+        `;
+        card.addEventListener('click', () => {
+          document.getElementById('collection-modal').classList.add('hidden');
+          document.getElementById('win-modal').classList.add('hidden');
+          switchMode('SQUISH', item.id);
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    // =========================================================================
+    // 11. UI 按鈕與鍵盤事件綁定
+    // =========================================================================
+    // 虛擬方向按鈕 (支援滑鼠與觸控長按)
+    document.querySelectorAll('.ctrl-btn').forEach(btn => {
+      const dir = btn.dataset.dir;
+      const startMove = (e) => {
+        e.preventDefault();
+        sound.init();
+        sound.startBGM();
+        clawState.moveInput[dir] = true;
+      };
+      const stopMove = (e) => {
+        e.preventDefault();
+        clawState.moveInput[dir] = false;
+      };
+      btn.addEventListener('pointerdown', startMove);
+      btn.addEventListener('pointerup', stopMove);
+      btn.addEventListener('pointerleave', stopMove);
+      btn.addEventListener('pointercancel', stopMove);
+    });
+
+    // 鍵盤控制
+    window.addEventListener('keydown', (e) => {
+      if (appMode !== 'CLAW') return;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') clawState.moveInput.left = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') clawState.moveInput.right = true;
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') clawState.moveInput.up = true;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') clawState.moveInput.down = true;
+      if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        triggerDropClaw();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') clawState.moveInput.left = false;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') clawState.moveInput.right = false;
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') clawState.moveInput.up = false;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') clawState.moveInput.down = false;
+    });
+
+    // 下爪大按鈕
+    document.getElementById('btn-drop').addEventListener('click', triggerDropClaw);
+
+    // 中獎視窗按鈕
+    document.getElementById('btn-start-squish').addEventListener('click', () => {
+      document.getElementById('win-modal').classList.add('hidden');
+      switchMode('SQUISH', latestWonType);
+    });
+
+    document.getElementById('btn-keep-playing').addEventListener('click', () => {
+      document.getElementById('win-modal').classList.add('hidden');
+    });
+
+    // 捏捏模式按鈕
+    document.getElementById('btn-back-machine').addEventListener('click', () => {
+      switchMode('CLAW');
+    });
+    document.getElementById('btn-full-squeeze').addEventListener('click', triggerFullSqueeze);
+    document.getElementById('btn-reset-shape').addEventListener('click', resetSquishyShape);
+
+    // 頂部工具列按鈕
+    document.getElementById('btn-sound').addEventListener('click', (e) => {
+      const isOn = sound.toggle();
+      e.currentTarget.textContent = isOn ? '🔊' : '🔇';
+      showToast(isOn ? '🎵' : '🔇', isOn ? '已開啟療癒音效與音樂' : '已靜音');
+    });
+
+    document.getElementById('btn-restock').addEventListener('click', () => {
+      if (clawState.phase !== 'IDLE') return;
+      populateMachinePrizes();
+      showToast('🧸', '機台已補滿最新鮮的捏捏樂！');
+    });
+
+    document.getElementById('btn-collection').addEventListener('click', () => {
+      renderCollectionGrid();
+      document.getElementById('collection-modal').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-close-collection').addEventListener('click', () => {
+      document.getElementById('collection-modal').classList.add('hidden');
+    });
+
+    // =========================================================================
+    // 12. 響應式視窗縮放與主渲染迴圈
+    // =========================================================================
+    function handleResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+    window.addEventListener('resize', handleResize);
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+      const elapsed = clock.getElapsedTime();
+
+      if (appMode === 'CLAW') {
+        updateClawMachine(dt, elapsed);
+
+        // 根據螢幕寬高比自動調整攝影機距離，確保手機直向與電腦橫向都能完整看清機台
+        const isPortrait = window.innerHeight > window.innerWidth;
+        const camDist = isPortrait ? 12.2 : 9.4;
+        const targetPos = new THREE.Vector3(
+          Math.sin(machineCamYaw) * camDist,
+          2.2 + Math.sin(machineCamPitch) * 3.8,
+          Math.cos(machineCamYaw) * camDist
+        );
+        camera.position.lerp(targetPos, 0.1);
+        camera.lookAt(0, 1.85, 0);
+      } else {
+        updateSquishyPhysics(dt);
+
+        if (activeSquishyMesh) {
+          activeSquishyMesh.rotation.y = THREE.MathUtils.lerp(activeSquishyMesh.rotation.y, studioRotY, 0.15);
+          activeSquishyMesh.rotation.x = THREE.MathUtils.lerp(activeSquishyMesh.rotation.x, studioRotX, 0.15);
+          // 懸浮微動感
+          activeSquishyMesh.position.y = 0.05 + Math.sin(elapsed * 2.2) * 0.04;
+        }
+
+        const isPortrait = window.innerHeight > window.innerWidth;
+        const studioDist = isPortrait ? 5.6 : 4.5;
+        camera.position.lerp(new THREE.Vector3(0, 0.45, studioDist), 0.12);
+        camera.lookAt(0, -0.05, 0);
+      }
+
+      updateAndDrawConfetti();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      animate();
+    };
+  </script>
+</body>
+</html>
