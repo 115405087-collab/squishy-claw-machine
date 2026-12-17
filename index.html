@@ -1,0 +1,1484 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>療癒系 3D 粉紅雲朵盲盒夾娃娃機 & 物理捏捏樂</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; background: linear-gradient(135deg, #ffe6f0 0%, #fff4fa 50%, #e8f4ff 100%); }
+  #canvas-container { position: fixed; inset: 0; width: 100%; height: 100%; }
+
+  /* 頂部標題與狀態列 */
+  .top-bar {
+    position: fixed; top: 12px; left: 12px; right: 12px; z-index: 20;
+    display: flex; justify-content: space-between; align-items: center; pointer-events: none;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+  .top-bar > * { pointer-events: auto; }
+  .badge-pill {
+    background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(10px);
+    border: 2px solid #ffb7d5; border-radius: 999px; padding: 8px 16px;
+    box-shadow: 0 6px 18px rgba(255, 130, 180, 0.22);
+    display: flex; align-items: center; gap: 8px; color: #b83b72; font-weight: 800; font-size: 14px;
+  }
+  .btn-ui {
+    background: linear-gradient(180deg, #ff85b8 0%, #ff5c9e 100%);
+    color: white; border: none; border-radius: 999px; padding: 9px 16px;
+    font-weight: 800; font-size: 13px; cursor: pointer;
+    box-shadow: 0 4px 12px rgba(255, 92, 158, 0.35);
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+  }
+  .btn-ui:active { transform: scale(0.95); }
+  .btn-secondary {
+    background: rgba(255, 255, 255, 0.92); color: #c4457b;
+    border: 2px solid #ffb7d5; box-shadow: 0 4px 12px rgba(255, 130, 180, 0.18);
+  }
+
+  /* 提示氣泡 */
+  .hint-banner {
+    position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 18;
+    background: rgba(255, 255, 255, 0.92); border: 2px solid #ffc4de; border-radius: 20px;
+    padding: 7px 18px; color: #a63467; font-size: 13px; font-weight: 700;
+    box-shadow: 0 6px 16px rgba(255, 130, 180, 0.2); white-space: nowrap;
+    transition: opacity 0.3s ease; pointer-events: none;
+  }
+
+  /* 娃娃機底部快速視角切換 */
+  .claw-controls {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 20;
+    display: flex; gap: 10px; align-items: center;
+  }
+
+  /* 捏捏模式底部控制區 */
+  .squishy-controls {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 20;
+    width: min(94vw, 520px); background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(12px);
+    border: 2px solid #ffc2dc; border-radius: 24px; padding: 12px 16px;
+    box-shadow: 0 10px 28px rgba(255, 110, 170, 0.25);
+    display: none; flex-direction: column; gap: 10px;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+  .squishy-header { display: flex; justify-content: space-between; align-items: center; }
+  .squishy-title { font-size: 16px; font-weight: 900; color: #b8326d; display: flex; align-items: center; gap: 6px; }
+  .tag-rarity { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #ffe0ee; color: #d6337c; font-weight: 800; }
+  .tag-ssr { background: linear-gradient(90deg, #ff6b6b, #feca57, #48dbfb, #ff9ff3); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.35); }
+  .squishy-desc { font-size: 12px; color: #7a4b60; margin: 0; line-height: 1.4; }
+  .squishy-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+  .slider-group { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #9c3b67; font-weight: 700; }
+  input[type=range] { accent-color: #ff5c9e; width: 95px; }
+
+  /* 純享模式恢復鈕 */
+  #btn-exit-zen {
+    position: fixed; top: 14px; right: 14px; z-index: 30;
+    display: none; background: rgba(255, 255, 255, 0.55); backdrop-filter: blur(6px);
+    color: #b83b72; border: 1.5px solid rgba(255, 160, 200, 0.7);
+    border-radius: 999px; padding: 7px 14px; font-size: 12px; font-weight: 800; cursor: pointer;
+  }
+
+  /* 彈窗 Modal（盲盒開箱 / SSR 恭喜 / 收藏櫃） */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 50; background: rgba(65, 20, 42, 0.52);
+    backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-card {
+    background: linear-gradient(180deg, #fff9fc 0%, #ffeaf3 100%);
+    border: 3px solid #ff9ec7; border-radius: 28px; padding: 22px;
+    width: min(92vw, 420px); max-height: 84vh; overflow-y: auto;
+    box-shadow: 0 20px 50px rgba(180, 40, 100, 0.35); text-align: center;
+    animation: popIn 0.32s cubic-bezier(0.22, 1.35, 0.45, 1);
+  }
+  .modal-ssr {
+    border: 4px solid #ffd32a;
+    background: radial-gradient(circle at top, #fffbe6 0%, #ffe8f7 55%, #e3f6ff 100%);
+    box-shadow: 0 0 40px rgba(255, 211, 42, 0.75);
+  }
+  @keyframes popIn { from { transform: scale(0.75); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .collection-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; text-align: center;
+  }
+  .col-item {
+    background: white; border: 2px solid #ffd1e5; border-radius: 16px; padding: 8px 4px;
+    cursor: pointer; transition: transform 0.12s;
+  }
+  .col-item:active { transform: scale(0.95); }
+  .col-item.locked { opacity: 0.45; filter: grayscale(0.8); cursor: default; }
+  .col-emoji { font-size: 24px; }
+  .col-name { font-size: 11px; font-weight: 800; color: #8c2f59; margin-top: 3px; }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+<div id="canvas-container"></div>
+
+<button id="btn-exit-zen">👁️ 顯示選單</button>
+
+<div class="top-bar" id="top-bar">
+  <div class="badge-pill">
+    <span>☁️ 粉紅雲朵盲盒機</span>
+    <span id="coin-status" style="color:#ff4785;">🪙 待投幣</span>
+  </div>
+  <div style="display:flex; gap:8px;">
+    <button class="btn-ui btn-secondary" id="btn-collection">🎁 圖鑑 (<span id="col-count">0</span>/12)</button>
+    <button class="btn-ui btn-secondary" id="btn-zen" style="display:none;">✨ 純享模式</button>
+  </div>
+</div>
+
+<div class="hint-banner" id="hint-banner">👉 拖曳右側「金幣」投入投幣口，再用「搖桿」移動並按實體「下爪」鈕！</div>
+
+<div class="claw-controls" id="claw-controls">
+  <button class="btn-ui btn-secondary" id="btn-cam-front">正面視角</button>
+  <button class="btn-ui btn-secondary" id="btn-cam-side">90° 完全側邊對準</button>
+  <button class="btn-ui btn-secondary" id="btn-refill">補充盲盒</button>
+</div>
+
+<div class="squishy-controls" id="squishy-controls">
+  <div class="squishy-header">
+    <div class="squishy-title">
+      <span id="sq-name">捏捏名稱</span>
+      <span class="tag-rarity" id="sq-badge">一般款</span>
+    </div>
+    <button class="btn-ui btn-secondary" id="btn-back-claw" style="padding:6px 12px; font-size:12px;">🕹️ 回娃娃機</button>
+  </div>
+  <p class="squishy-desc" id="sq-desc">直接按壓捏捏本體揉捏，拖曳空白背景可 360° 旋轉視角。</p>
+  <div class="squishy-actions">
+    <div class="slider-group">
+      <span>回彈速度</span>
+      <input type="range" id="rebound-slider" min="0.008" max="0.09" step="0.002" value="0.022" />
+    </div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <button class="btn-ui btn-secondary" id="btn-special-action" style="display:none; padding:7px 12px; font-size:12px;">特別互動</button>
+      <button class="btn-ui" id="btn-reset-squishy" style="padding:7px 12px; font-size:12px;">🔄 復原全新</button>
+    </div>
+  </div>
+</div>
+
+<!-- 盲盒開箱 / SSR 恭喜彈窗 -->
+<div class="modal-backdrop" id="unbox-modal">
+  <div class="modal-card" id="unbox-card">
+    <div id="unbox-tag" style="font-weight:900; color:#ff4785; font-size:14px;">🎉 夾到神秘雲朵盲盒！</div>
+    <div id="unbox-icon" style="font-size:64px; margin:10px 0;">🎁</div>
+    <h2 id="unbox-title" style="margin:4px 0; color:#a82460;">準備開箱</h2>
+    <p id="unbox-subtitle" style="font-size:13px; color:#7a445c; margin:8px 0 16px;">點擊下方按鈕拆開盲盒看看裡面是什麼！</p>
+    <div style="display:flex; gap:10px; justify-content:center;">
+      <button class="btn-ui" id="btn-open-box">✨ 立即拆開盲盒</button>
+      <button class="btn-ui" id="btn-play-squishy" style="display:none;">🤏 開始捏它！</button>
+      <button class="btn-ui btn-secondary" id="btn-keep-claw" style="display:none;">繼續夾娃娃</button>
+    </div>
+  </div>
+</div>
+
+<!-- 圖鑑收藏櫃彈窗 -->
+<div class="modal-backdrop" id="collection-modal">
+  <div class="modal-card">
+    <h3 style="margin:0; color:#b32d69;">🎀 12 款盲盒捏捏圖鑑</h3>
+    <p style="font-size:12px; color:#804b63; margin:6px 0 0;">點擊已解鎖的款式可以直接拿出來捏喔！</p>
+    <div class="collection-grid" id="collection-grid"></div>
+    <button class="btn-ui btn-secondary" id="btn-close-col" style="margin-top:14px; width:100%;">關閉圖鑑</button>
+  </div>
+</div>
+
+<script>
+// ==================== 1. Web Audio 音效合成器 ====================
+const AudioFX = {
+  ctx: null,
+  init() {
+    if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  playCoin() {
+    this.init();
+    const t = this.ctx.currentTime;
+    [987.77, 1318.51].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t + i * 0.08);
+      gain.gain.setValueAtTime(0.18, t + i * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + i * 0.08 + 0.35);
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(t + i * 0.08); osc.stop(t + i * 0.08 + 0.36);
+    });
+  },
+  playButton() {
+    this.init();
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(320, t);
+    osc.frequency.exponentialRampToValueAtTime(140, t + 0.09);
+    gain.gain.setValueAtTime(0.22, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    osc.connect(gain); gain.connect(this.ctx.destination);
+    osc.start(t); osc.stop(t + 0.11);
+  },
+  playSquish(softness = 1) {
+    this.init();
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    const base = 160 + Math.random() * 60;
+    osc.frequency.setValueAtTime(base, t);
+    osc.frequency.exponentialRampToValueAtTime(base * (0.65 + 0.2 * softness), t + 0.14);
+    gain.gain.setValueAtTime(0.12, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    osc.connect(gain); gain.connect(this.ctx.destination);
+    osc.start(t); osc.stop(t + 0.16);
+  },
+  playCrack(heavy = false) {
+    this.init();
+    const t = this.ctx.currentTime;
+    const bufferSize = this.ctx.sampleRate * (heavy ? 0.14 : 0.07);
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.28));
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = heavy ? 1800 : 2600;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(heavy ? 0.35 : 0.22, t);
+    noise.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+    noise.start(t);
+  },
+  playSSR() {
+    this.init();
+    const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51, 1567.98];
+    const t = this.ctx.currentTime;
+    notes.forEach((n, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(n, t + idx * 0.09);
+      gain.gain.setValueAtTime(0.2, t + idx * 0.09);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.09 + 0.55);
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(t + idx * 0.09); osc.stop(t + idx * 0.09 + 0.56);
+    });
+  }
+};
+
+// ==================== 2. 12 款捏捏圖鑑資料 ====================
+const SQUISHY_ITEMS = [
+  { id: 0, name: '奶油脆皮塊', emoji: '🧈', rarity: '脆皮款', isSSR: false, type: 'crispy', shellColor: 0xffe46b, innerColor: 0xfffdf5, rebound: 0.022, desc: '外層包裹黃色蠟感脆皮，反覆按壓會先出現裂痕再慢慢碎裂，露出柔軟白奶油膠！' },
+  { id: 1, name: '巧克力雪糕', emoji: '🍫', rarity: '脆皮款', isSSR: false, type: 'popsicle', shellColor: 0x3b2014, innerColor: 0xfffcf5, rebound: 0.024, desc: '香濃黑巧脆皮外殼！按壓幾下會咔滋龜裂剝落，裡面是綿密白奶油膠輕黏土。' },
+  { id: 2, name: '夜市炸雞排', emoji: '🍗', rarity: '酥脆款', isSSR: false, type: 'chicken', shellColor: 0xd98a2b, innerColor: 0xfff2e2, rebound: 0.026, desc: '超真實厚切金黃酥脆雞排！壓碎咔滋外皮後，裡面是軟嫩多汁的白嫩雞肉手感。' },
+  { id: 3, name: '草莓牛奶磚', emoji: '🍓', rarity: '慢回彈', isSSR: false, type: 'strawberry_milk', shellColor: 0xffa8c5, innerColor: 0xffd6e5, rebound: 0.016, desc: '濃郁草莓牛奶雙層漸層方磚，超綿密慢回彈，指印會停留好一會兒才慢慢浮起。' },
+  { id: 4, name: '甜筒冰淇淋', emoji: '🍦', rarity: '雙重手感', isSSR: false, type: 'icecream', shellColor: 0xd49555, innerColor: 0xffb7d2, rebound: 0.028, desc: '下方是咔滋脆餅甜筒，上方是輕黏土質感的雙球草莓香草冰淇淋！' },
+  { id: 5, name: '蘇打汽水史萊姆', emoji: '🫧', rarity: '罐裝可倒出', isSSR: false, type: 'slime_soda', shellColor: 0x74d4ff, innerColor: 0xaae6ff, rebound: 0.065, desc: '清涼淡藍色汽水瓶裝史萊姆！點擊「倒出史萊姆」倒在盤子上盡情戳揉，也能裝回瓶子。' },
+  { id: 6, name: '可口可樂史萊姆', emoji: '🥤', rarity: '罐裝可倒出', isSSR: false, type: 'slime_cola', shellColor: 0x2b1510, innerColor: 0x4f261d, rebound: 0.065, desc: '經典可樂瓶裝黑亮氣泡史萊姆！倒出來之後水感 Q 彈、超級解壓。' },
+  { id: 7, name: '新鮮愛文芒果', emoji: '🥭', rarity: '可剝皮', isSSR: false, type: 'mango', shellColor: 0xff5e4d, innerColor: 0xffc82e, rebound: 0.025, desc: '可以先點擊「剝開芒果皮」把外皮一瓣瓣剝開，再直接揉捏超軟嫩的金黃芒果肉！' },
+  { id: 8, name: '雲朵棉花糖', emoji: '☁️', rarity: '超慢回彈', isSSR: false, type: 'cloud', shellColor: 0xffffff, innerColor: 0xf4f9ff, rebound: 0.011, desc: '蓬鬆軟綿的雲朵造型棉花糖，擁有極致慢回彈記憶棉手感，壓下去深深凹陷再緩緩回彈。' },
+  { id: 9, name: '脆皮糖霜甜甜圈', emoji: '🍩', rarity: '脆皮款', isSSR: false, type: 'donut', shellColor: 0xff85b3, innerColor: 0xf3c284, rebound: 0.024, desc: '表面裹著粉紅糖霜脆皮與彩色糖針！反覆按壓會裂開掉落糖霜碎片，露出蓬鬆麵包體。' },
+  { id: 10, name: '絨毛泰迪熊娃娃', emoji: '🧸', rarity: '限定娃娃', isSSR: false, type: 'bear', shellColor: 0xc68652, innerColor: 0xe8b88a, rebound: 0.032, desc: '立體圓耳、可愛吻部與軟萌手腳的泰迪熊玩偶，捏捏它的小肚子和臉頰都會 Q 彈變形！' },
+  { id: 11, name: '彩虹流心酥＋M&M', emoji: '🌈', rarity: 'SSR 隱藏大獎', isSSR: true, type: 'ssr_rainbow', shellColor: 0xe8b474, innerColor: 0xff6b8b, rebound: 0.018, desc: '【SSR 傳說級】長方體酥脆餅皮！壓裂脆皮後，七彩彩虹流心內餡會緩緩流出來，並露出彩色 m 巧克力豆！' }
+];
+
+// ==================== 3. Three.js 場景與渲染器初始化 ====================
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+// 燈光配置
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0xffd6e8, 0.92);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xfff8fc, 0.95);
+dirLight.position.set(6, 12, 8);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(1024, 1024);
+scene.add(dirLight);
+
+const rimLight = new THREE.DirectionalLight(0xc2e9ff, 0.45);
+rimLight.position.set(-7, 5, -6);
+scene.add(rimLight);
+
+// ==================== 4. 粉紅雲朵盲盒夾娃娃機建構 ====================
+const clawGroup = new THREE.Group();
+scene.add(clawGroup);
+
+// 粉紅機台材質與雲朵貼圖
+function createCloudPinkTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ff9ec7';
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  const drawCloud = (cx, cy, s) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 26 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 22 * s, cy - 8 * s, 22 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 44 * s, cy, 24 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 22 * s, cy + 8 * s, 20 * s, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  drawCloud(60, 80, 1.1); drawCloud(280, 120, 0.95); drawCloud(150, 260, 1.25);
+  drawCloud(360, 320, 1.0); drawCloud(70, 420, 0.9); drawCloud(290, 450, 1.15);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+const pinkCloudMat = new THREE.MeshStandardMaterial({ map: createCloudPinkTexture(), roughness: 0.45, metalness: 0.05 });
+const pinkSolidMat = new THREE.MeshStandardMaterial({ color: 0xff85b8, roughness: 0.4 });
+const creamPanelMat = new THREE.MeshStandardMaterial({ color: 0xfff5fa, roughness: 0.35 });
+const glassMat = new THREE.MeshPhysicalMaterial({
+  color: 0xffffff, transparent: true, opacity: 0.22, roughness: 0.08, metalness: 0.05, depthWrite: false
+});
+
+// 下半部底座機身
+const baseBody = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.5, 3.8), pinkCloudMat);
+baseBody.position.set(0, -1.35, 0);
+baseBody.castShadow = true; baseBody.receiveShadow = true;
+clawGroup.add(baseBody);
+
+// 玻璃櫃地板（白色雲朵底板）
+const deckFloor = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.16, 3.5), creamPanelMat);
+deckFloor.position.set(0, -0.05, 0);
+deckFloor.receiveShadow = true;
+clawGroup.add(deckFloor);
+
+// 取物洞口（左前方）
+const chuteHole = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.2, 1.15), new THREE.MeshStandardMaterial({ color: 0x6b2848 }));
+chuteHole.position.set(-1.25, -0.02, 1.05);
+clawGroup.add(chuteHole);
+const chuteGlass = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.65, 1.2), glassMat);
+chuteGlass.position.set(-1.25, 0.3, 1.05);
+clawGroup.add(chuteGlass);
+
+// 四根粉紅柱子與頂蓋（雲朵造型）
+[[-1.95, -1.75], [1.95, -1.75], [-1.95, 1.75], [1.95, 1.75]].forEach(([px, pz]) => {
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 3.4, 16), pinkSolidMat);
+  pillar.position.set(px, 1.65, pz);
+  clawGroup.add(pillar);
+});
+
+const topCanopy = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.65, 3.9), pinkCloudMat);
+topCanopy.position.set(0, 3.55, 0);
+clawGroup.add(topCanopy);
+
+// 頂部立體白雲裝飾
+[-1.3, -0.45, 0.45, 1.3].forEach((cx, idx) => {
+  const puff = new THREE.Mesh(new THREE.SphereGeometry(0.42 + (idx % 2) * 0.08, 16, 16), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }));
+  puff.position.set(cx, 3.92, 1.82);
+  clawGroup.add(puff);
+});
+
+// 四面透明玻璃
+const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(3.75, 3.2), glassMat);
+frontGlass.position.set(0, 1.65, 1.82);
+clawGroup.add(frontGlass);
+const backGlass = new THREE.Mesh(new THREE.PlaneGeometry(3.75, 3.2), glassMat);
+backGlass.position.set(0, 1.65, -1.82);
+backGlass.rotation.y = Math.PI;
+clawGroup.add(backGlass);
+const rightGlass = new THREE.Mesh(new THREE.PlaneGeometry(3.45, 3.2), glassMat);
+rightGlass.position.set(1.98, 1.65, 0);
+rightGlass.rotation.y = Math.PI / 2;
+clawGroup.add(rightGlass);
+const leftGlass = new THREE.Mesh(new THREE.PlaneGeometry(3.45, 3.2), glassMat);
+leftGlass.position.set(-1.98, 1.65, 0);
+leftGlass.rotation.y = -Math.PI / 2;
+clawGroup.add(leftGlass);
+
+// ==================== 5. 實體操作面板（可拿金幣投幣、拖曳 3D 搖桿、實體下爪按鈕） ====================
+const controlDeck = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.32, 0.85), creamPanelMat);
+controlDeck.position.set(0, -0.18, 2.15);
+controlDeck.rotation.x = 0.16;
+clawGroup.add(controlDeck);
+
+// (A) 實體 3D 搖桿（左側）
+const joystickPivot = new THREE.Group();
+joystickPivot.position.set(-0.95, 0.02, 2.15);
+clawGroup.add(joystickPivot);
+
+const joyBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.1, 20), new THREE.MeshStandardMaterial({ color: 0xffc2dc }));
+joystickPivot.add(joyBase);
+
+const joyStickGroup = new THREE.Group();
+joystickPivot.add(joyStickGroup);
+const joyShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.48, 12), new THREE.MeshStandardMaterial({ color: 0xd9e2ec, metalness: 0.7, roughness: 0.2 }));
+joyShaft.position.y = 0.24;
+joyStickGroup.add(joyShaft);
+
+const joyKnob = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 20), new THREE.MeshStandardMaterial({ color: 0xff4785, roughness: 0.25 }));
+joyKnob.position.y = 0.5;
+joyKnob.name = 'JOYSTICK_KNOB';
+joyStickGroup.add(joyKnob);
+
+// (B) 實體下爪大按鈕（中間偏右）
+const dropBtnGroup = new THREE.Group();
+dropBtnGroup.position.set(0.25, 0.02, 2.18);
+clawGroup.add(dropBtnGroup);
+
+const dropBtnRim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.1, 24), new THREE.MeshStandardMaterial({ color: 0xffe066, metalness: 0.4 }));
+dropBtnGroup.add(dropBtnRim);
+
+const dropBtnCap = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.26, 0.16, 24), new THREE.MeshStandardMaterial({ color: 0xff5c9e, emissive: 0xff2a7a, emissiveIntensity: 0.25, roughness: 0.3 }));
+dropBtnCap.position.y = 0.08;
+dropBtnCap.name = 'DROP_BUTTON';
+dropBtnGroup.add(dropBtnCap);
+
+// (C) INSERT COINS 投幣口 + 懸浮可拖曳金幣（右側）
+const coinSlotGroup = new THREE.Group();
+coinSlotGroup.position.set(1.22, -0.02, 2.18);
+clawGroup.add(coinSlotGroup);
+
+const slotPlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.36, 0.14), new THREE.MeshStandardMaterial({ color: 0xffd166, metalness: 0.6, roughness: 0.25 }));
+coinSlotGroup.add(slotPlate);
+
+const slotSlit = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.16), new THREE.MeshStandardMaterial({ color: 0x2b111e }));
+slotSlit.position.set(-0.08, 0.02, 0.01);
+slotSlit.name = 'COIN_SLOT';
+coinSlotGroup.add(slotSlit);
+
+const slotGlowRing = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.25, 24), new THREE.MeshBasicMaterial({ color: 0xfff066, side: THREE.DoubleSide }));
+slotGlowRing.position.set(-0.08, 0.02, 0.08);
+coinSlotGroup.add(slotGlowRing);
+
+// 玩家手拿投幣的 3D 金幣
+const coinHomePos = new THREE.Vector3(1.85, 0.35, 2.45);
+const coinMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.22, 0.22, 0.05, 28),
+  new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.75, roughness: 0.2, emissive: 0xffaa00, emissiveIntensity: 0.2 })
+);
+coinMesh.rotation.x = Math.PI / 2;
+coinMesh.position.copy(coinHomePos);
+coinMesh.name = 'DRAGGABLE_COIN';
+clawGroup.add(coinMesh);
+
+// ==================== 6. 天車與三爪機構 ====================
+const gantryGroup = new THREE.Group();
+gantryGroup.position.set(0, 2.95, 0);
+clawGroup.add(gantryGroup);
+
+const motorBox = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.32, 0.46), pinkSolidMat);
+gantryGroup.add(motorBox);
+
+const ropeMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 8), new THREE.MeshStandardMaterial({ color: 0xeeeeee }));
+ropeMesh.position.y = -0.5;
+gantryGroup.add(ropeMesh);
+
+const clawHead = new THREE.Group();
+clawHead.position.y = -0.65;
+gantryGroup.add(clawHead);
+
+const hub = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 16), new THREE.MeshStandardMaterial({ color: 0xff66a3 }));
+clawHead.add(hub);
+
+const clawFingers = [];
+for (let i = 0; i < 3; i++) {
+  const pivot = new THREE.Group();
+  pivot.rotation.y = (i * Math.PI * 2) / 3;
+  const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.45, 10), new THREE.MeshStandardMaterial({ color: 0xf0f4f8, metalness: 0.6 }));
+  upper.position.set(0.16, -0.18, 0);
+  upper.rotation.z = 0.45;
+  const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.018, 0.42, 10), new THREE.MeshStandardMaterial({ color: 0xff85b8 }));
+  lower.position.set(0.24, -0.52, 0);
+  lower.rotation.z = -0.35;
+  pivot.add(upper, lower);
+  clawHead.add(pivot);
+  clawFingers.push(pivot);
+}
+
+// ==================== 7. 盲盒生成系統 ====================
+let blindBoxes = [];
+
+function createBlindBoxTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#ffd6e8');
+  grad.addColorStop(1, '#d8f0ff');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#ff7eb6';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(10, 10, 236, 236);
+  ctx.fillStyle = '#ff4785';
+  ctx.font = 'bold 110px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('?', 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+const blindBoxMat = new THREE.MeshStandardMaterial({ map: createBlindBoxTexture(), roughness: 0.35 });
+
+function spawnBlindBoxes() {
+  blindBoxes.forEach(b => clawGroup.remove(b));
+  blindBoxes = [];
+  const positions = [
+    [-0.1, 0.28, -0.9], [0.95, 0.28, -0.85], [1.05, 0.28, 0.15],
+    [0.05, 0.28, 0.1], [-0.95, 0.28, -0.2], [0.85, 0.28, 1.05],
+    [-0.15, 0.28, 1.05], [0.45, 0.78, -0.35], [-0.45, 0.78, 0.35], [0.55, 0.78, 0.65]
+  ];
+  positions.forEach(([x, y, z]) => {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.48, 0.62), blindBoxMat);
+    box.position.set(x, y, z);
+    box.rotation.y = (Math.random() - 0.5) * 0.7;
+    box.castShadow = true; box.receiveShadow = true;
+    clawGroup.add(box);
+    blindBoxes.push(box);
+  });
+}
+spawnBlindBoxes();
+
+// ==================== 8. 捏捏樂特寫展示與真實物理形變系統 ====================
+const squishyStage = new THREE.Group();
+squishyStage.visible = false;
+scene.add(squishyStage);
+
+let currentSquishyData = null;
+let mainDeformMesh = null;
+let crispyShellMesh = null;
+let crispyTextureCanvas = null;
+let crispyTexture = null;
+let shellIntegrity = 100; // 100 -> 0 漸進裂痕與碎裂
+let shellCrumbParticles = [];
+let rainbowOozeMesh = null;
+let mmCandies = [];
+let mangoPeels = [];
+let mangoPeeled = false;
+let slimeInJar = true;
+let jarMeshGroup = null;
+let slimeBlobMesh = null;
+
+// 紀錄頂點原始位置與塑性凹陷偏移
+let origPositions = null;
+let plasticOffsets = null;
+
+function clearSquishyStage() {
+  while (squishyStage.children.length > 0) {
+    squishyStage.remove(squishyStage.children[0]);
+  }
+  mainDeformMesh = null;
+  crispyShellMesh = null;
+  shellCrumbParticles = [];
+  rainbowOozeMesh = null;
+  mmCandies = [];
+  mangoPeels = [];
+  jarMeshGroup = null;
+  slimeBlobMesh = null;
+}
+
+// 建立漸進式裂痕貼圖
+function initCrispyCanvas(baseHex, sprinkle = false) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#' + baseHex.toString(16).padStart(6, '0');
+  ctx.fillRect(0, 0, 512, 512);
+
+  // 酥脆顆粒質感
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.14)' : 'rgba(90,45,10,0.12)';
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+  }
+  if (sprinkle) {
+    const colors = ['#ffffff', '#ffe66d', '#6bcBff', '#ff595e', '#8ac926'];
+    for (let i = 0; i < 95; i++) {
+      ctx.save();
+      ctx.translate(Math.random() * 512, Math.random() * 512);
+      ctx.rotate(Math.random() * Math.PI);
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.fillRect(-7, -2, 14, 4);
+      ctx.restore();
+    }
+  }
+  crispyTextureCanvas = c;
+  crispyTexture = new THREE.CanvasTexture(c);
+  return crispyTexture;
+}
+
+function drawProgressiveCracks(uvX, uvY, stage) {
+  if (!crispyTextureCanvas || !crispyTexture) return;
+  const ctx = crispyTextureCanvas.getContext('2d');
+  const cx = (uvX || 0.5) * 512;
+  const cy = (1 - (uvY || 0.5)) * 512;
+
+  ctx.strokeStyle = 'rgba(58, 26, 8, 0.85)';
+  ctx.lineWidth = stage === 1 ? 2.5 : 4;
+  for (let b = 0; b < 5; b++) {
+    ctx.beginPath();
+    let px = cx, py = cy;
+    ctx.moveTo(px, py);
+    let ang = (Math.PI * 2 * b) / 5 + (Math.random() - 0.5) * 0.6;
+    for (let s = 0; s < 4; s++) {
+      ang += (Math.random() - 0.5) * 0.9;
+      px += Math.cos(ang) * (18 + Math.random() * 20);
+      py += Math.sin(ang) * (18 + Math.random() * 20);
+      ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+
+  // 當碎裂程度較高時，擦出透明孔洞露出內餡
+  if (stage >= 2) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    for (let k = 0; k < 5; k++) {
+      ctx.beginPath();
+      ctx.arc(cx + (Math.random() - 0.5) * 65, cy + (Math.random() - 0.5) * 65, 10 + Math.random() * 16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  crispyTexture.needsUpdate = true;
+}
+
+function spawnCrispCrumbs(worldPoint, colorHex, count = 8) {
+  const geo = new THREE.DodecahedronGeometry(0.06, 0);
+  const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.7 });
+  for (let i = 0; i < count; i++) {
+    const p = new THREE.Mesh(geo, mat);
+    p.position.copy(worldPoint).add(new THREE.Vector3((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.4));
+    p.userData.vel = new THREE.Vector3((Math.random() - 0.5) * 0.05, 0.02 + Math.random() * 0.04, (Math.random() - 0.5) * 0.05);
+    squishyStage.add(p);
+    shellCrumbParticles.push(p);
+  }
+}
+
+function setupDeformableTarget(mesh) {
+  mainDeformMesh = mesh;
+  const pos = mesh.geometry.attributes.position;
+  origPositions = new Float32Array(pos.array.length);
+  origPositions.set(pos.array);
+  plasticOffsets = new Float32Array(pos.array.length);
+}
+
+function buildSquishyModel(item) {
+  clearSquishyStage();
+  currentSquishyData = item;
+  shellIntegrity = 100;
+  mangoPeeled = false;
+  slimeInJar = true;
+
+  // 展示底座軟墊
+  const pad = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.75, 1.85, 0.16, 36),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 })
+  );
+  pad.position.y = -1.15;
+  pad.receiveShadow = true;
+  squishyStage.add(pad);
+
+  const softMat = new THREE.MeshStandardMaterial({ color: item.innerColor, roughness: 0.45, metalness: 0.02 });
+
+  if (item.type === 'crispy' || item.type === 'ssr_rainbow') {
+    // 長方體內餡（白奶油膠 或 彩虹流心）
+    const innerGeo = new THREE.BoxGeometry(1.85, 0.92, 1.25, 22, 14, 16);
+    let innerMat = softMat;
+    if (item.isSSR) {
+      const rc = document.createElement('canvas');
+      rc.width = 256; rc.height = 256;
+      const rctx = rc.getContext('2d');
+      const g = rctx.createLinearGradient(0, 0, 256, 256);
+      g.addColorStop(0, '#ff595e'); g.addColorStop(0.25, '#ffca3a');
+      g.addColorStop(0.5, '#8ac926'); g.addColorStop(0.75, '#1982c4'); g.addColorStop(1, '#b5179e');
+      rctx.fillStyle = g; rctx.fillRect(0, 0, 256, 256);
+      innerMat = new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(rc), roughness: 0.2 });
+    }
+    const innerMesh = new THREE.Mesh(innerGeo, innerMat);
+    innerMesh.castShadow = true;
+    squishyStage.add(innerMesh);
+    setupDeformableTarget(innerMesh);
+
+    // 外層脆皮殼
+    const shellGeo = new THREE.BoxGeometry(1.94, 1.0, 1.34, 16, 10, 12);
+    const tex = initCrispyCanvas(item.shellColor, false);
+    const shellMat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, opacity: 0.98, roughness: 0.35 });
+    crispyShellMesh = new THREE.Mesh(shellGeo, shellMat);
+    squishyStage.add(crispyShellMesh);
+
+    // 如果是 SSR：加入會「流出來」的彩虹流心與立體 M&M 巧克力豆
+    if (item.isSSR) {
+      const oozeGeo = new THREE.SphereGeometry(0.65, 24, 18);
+      oozeGeo.scale(0.1, 0.05, 0.1);
+      rainbowOozeMesh = new THREE.Mesh(oozeGeo, innerMat);
+      rainbowOozeMesh.position.set(0, -0.45, 0.45);
+      rainbowOozeMesh.visible = false;
+      squishyStage.add(rainbowOozeMesh);
+
+      const mmColors = [0xe63946, 0xffbe0b, 0x3a86ff, 0x2ec4b6, 0xff7b00];
+      mmColors.forEach((col, i) => {
+        const mmCanvas = document.createElement('canvas');
+        mmCanvas.width = 64; mmCanvas.height = 64;
+        const mctx = mmCanvas.getContext('2d');
+        mctx.fillStyle = '#' + col.toString(16).padStart(6, '0');
+        mctx.fillRect(0, 0, 64, 64);
+        mctx.fillStyle = '#ffffff';
+        mctx.font = 'bold 38px sans-serif';
+        mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
+        mctx.fillText('m', 32, 34);
+        const mmGeo = new THREE.SphereGeometry(0.14, 16, 12);
+        mmGeo.scale(1.1, 0.55, 1.1);
+        const mm = new THREE.Mesh(mmGeo, new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(mmCanvas), roughness: 0.25 }));
+        mm.position.set((i - 2) * 0.24, -0.38, 0.55 + (i % 2) * 0.14);
+        mm.visible = false;
+        squishyStage.add(mm);
+        mmCandies.push(mm);
+      });
+    }
+  } else if (item.type === 'popsicle') {
+    const innerMesh = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.65, 0.55, 18, 22, 10), softMat);
+    innerMesh.position.y = 0.22;
+    squishyStage.add(innerMesh);
+    setupDeformableTarget(innerMesh);
+
+    const tex = initCrispyCanvas(item.shellColor, false);
+    crispyShellMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.32, 1.72, 0.62, 14, 16, 8),
+      new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.25 })
+    );
+    crispyShellMesh.position.y = 0.22;
+    squishyStage.add(crispyShellMesh);
+
+    const stick = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.9, 0.08), new THREE.MeshStandardMaterial({ color: 0xdfb17b }));
+    stick.position.y = -0.82;
+    squishyStage.add(stick);
+  } else if (item.type === 'chicken') {
+    // 真實台灣夜市炸雞排不規則輪廓
+    const meatGeo = new THREE.SphereGeometry(1.05, 32, 24);
+    const pos = meatGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      x *= 1.15; y *= 0.34; z *= 0.88;
+      if (x > 0) z *= (1 - x * 0.22); // 一端較尖的雞排輪廓
+      z += Math.sin(x * 2.5) * 0.12;
+      pos.setXYZ(i, x, y, z);
+    }
+    meatGeo.computeVertexNormals();
+    const meatMesh = new THREE.Mesh(meatGeo, softMat);
+    squishyStage.add(meatMesh);
+    setupDeformableTarget(meatMesh);
+
+    const crustGeo = meatGeo.clone();
+    crustGeo.scale(1.04, 1.12, 1.04);
+    const tex = initCrispyCanvas(item.shellColor, false);
+    crispyShellMesh = new THREE.Mesh(crustGeo, new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.85 }));
+    squishyStage.add(crispyShellMesh);
+  } else if (item.type === 'donut') {
+    const doughGeo = new THREE.TorusGeometry(0.75, 0.34, 24, 36);
+    doughGeo.rotateX(Math.PI / 2);
+    const donutMesh = new THREE.Mesh(doughGeo, softMat);
+    squishyStage.add(donutMesh);
+    setupDeformableTarget(donutMesh);
+
+    const glazeGeo = new THREE.TorusGeometry(0.76, 0.36, 20, 32);
+    glazeGeo.rotateX(Math.PI / 2);
+    const tex = initCrispyCanvas(item.shellColor, true);
+    crispyShellMesh = new THREE.Mesh(glazeGeo, new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.25 }));
+    crispyShellMesh.position.y = 0.03;
+    squishyStage.add(crispyShellMesh);
+  } else if (item.type === 'strawberry_milk') {
+    const sc = document.createElement('canvas');
+    sc.width = 256; sc.height = 256;
+    const sctx = sc.getContext('2d');
+    const sg = sctx.createLinearGradient(0, 0, 0, 256);
+    sg.addColorStop(0, '#ff8fb8'); sg.addColorStop(0.55, '#ffd4e5'); sg.addColorStop(1, '#fffafc');
+    sctx.fillStyle = sg; sctx.fillRect(0, 0, 256, 256);
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.55, 1.25, 1.15, 22, 18, 16),
+      new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(sc), roughness: 0.45 })
+    );
+    squishyStage.add(mesh);
+    setupDeformableTarget(mesh);
+  } else if (item.type === 'icecream') {
+    // 脆餅甜筒（不可變形脆餅）
+    const coneTex = initCrispyCanvas(item.shellColor, false);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.58, 1.25, 24), new THREE.MeshStandardMaterial({ map: coneTex, roughness: 0.75 }));
+    cone.rotation.x = Math.PI;
+    cone.position.y = -0.45;
+    squishyStage.add(cone);
+
+    // 上方輕黏土冰淇淋球（可捏變形）
+    const scoop = new THREE.Mesh(new THREE.SphereGeometry(0.66, 28, 24), softMat);
+    scoop.position.y = 0.35;
+    squishyStage.add(scoop);
+    setupDeformableTarget(scoop);
+  } else if (item.type === 'slime_soda' || item.type === 'slime_cola') {
+    // 罐裝史萊姆 + 可倒出軟泥
+    jarMeshGroup = new THREE.Group();
+    const bottleGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.52, 0.56, 1.45, 24),
+      new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, roughness: 0.1 })
+    );
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.25, 20), new THREE.MeshStandardMaterial({ color: item.type === 'slime_soda' ? 0x38b6ff : 0xe63946 }));
+    cap.position.y = 0.85;
+    const innerSlime = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.47, 0.5, 1.15, 24),
+      new THREE.MeshPhysicalMaterial({ color: item.shellColor, transparent: true, opacity: 0.82, roughness: 0.12 })
+    );
+    innerSlime.position.y = -0.1;
+    jarMeshGroup.add(bottleGlass, cap, innerSlime);
+    squishyStage.add(jarMeshGroup);
+
+    // 倒出來的展示軟泥球（初始隱藏）
+    const blobGeo = new THREE.SphereGeometry(0.95, 32, 24);
+    blobGeo.scale(1.15, 0.55, 1.15);
+    slimeBlobMesh = new THREE.Mesh(
+      blobGeo,
+      new THREE.MeshPhysicalMaterial({ color: item.shellColor, transparent: true, opacity: 0.86, roughness: 0.08, clearcoat: 1.0 })
+    );
+    slimeBlobMesh.position.y = -0.58;
+    slimeBlobMesh.visible = false;
+    squishyStage.add(slimeBlobMesh);
+    setupDeformableTarget(slimeBlobMesh);
+  } else if (item.type === 'mango') {
+    // 金黃芒果果肉
+    const mangoGeo = new THREE.SphereGeometry(0.85, 32, 24);
+    mangoGeo.scale(1.25, 0.72, 0.82);
+    const fleshMesh = new THREE.Mesh(mangoGeo, softMat);
+    squishyStage.add(fleshMesh);
+    setupDeformableTarget(fleshMesh);
+
+    // 兩片可剝開的芒果外皮
+    const peelMat = new THREE.MeshStandardMaterial({ color: 0xff5a4e, roughness: 0.35, side: THREE.DoubleSide });
+    [-1, 1].forEach(side => {
+      const peelGeo = new THREE.SphereGeometry(0.89, 24, 18, 0, Math.PI, 0, Math.PI);
+      peelGeo.scale(1.25, 0.74, 0.84);
+      const peel = new THREE.Mesh(peelGeo, peelMat);
+      peel.rotation.x = side > 0 ? 0 : Math.PI;
+      peel.userData.side = side;
+      squishyStage.add(peel);
+      mangoPeels.push(peel);
+    });
+  } else if (item.type === 'cloud') {
+    // 雲朵造型慢回彈棉花糖
+    const cloudGeo = new THREE.SphereGeometry(0.95, 36, 28);
+    const pos = cloudGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const bump = 1 + 0.16 * Math.sin(x * 4.2) * Math.cos(y * 4.2) * Math.sin(z * 4.2);
+      pos.setXYZ(i, x * 1.25 * bump, y * 0.75 * bump, z * 0.9 * bump);
+    }
+    cloudGeo.computeVertexNormals();
+    const cloudMesh = new THREE.Mesh(cloudGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65 }));
+    squishyStage.add(cloudMesh);
+    setupDeformableTarget(cloudMesh);
+  } else if (item.type === 'bear') {
+    // 立體泰迪熊娃娃（可捏大頭與肚子＋立體耳鼻手腳）
+    const bearGroup = new THREE.Group();
+    const furMat = new THREE.MeshStandardMaterial({ color: item.shellColor, roughness: 0.85 });
+    const muzzleMat = new THREE.MeshStandardMaterial({ color: item.innerColor, roughness: 0.7 });
+
+    const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.82, 32, 26), furMat);
+    bodyMesh.scale.set(1.0, 1.12, 0.92);
+    bearGroup.add(bodyMesh);
+
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.45, 20, 20), muzzleMat);
+    belly.position.set(0, -0.18, 0.56);
+    belly.scale.set(1, 1.1, 0.45);
+    bodyMesh.add(belly);
+
+    // 圓耳朵
+    [-0.55, 0.55].forEach(ex => {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), furMat);
+      ear.position.set(ex, 0.75, 0);
+      bodyMesh.add(ear);
+    });
+    // 吻部、鼻子與眼睛
+    const snout = new THREE.Mesh(new THREE.SphereGeometry(0.26, 18, 16), muzzleMat);
+    snout.position.set(0, 0.25, 0.72);
+    snout.scale.set(1.15, 0.85, 0.7);
+    bodyMesh.add(snout);
+
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), new THREE.MeshStandardMaterial({ color: 0x2b1710 }));
+    nose.position.set(0, 0.31, 0.88);
+    bodyMesh.add(nose);
+
+    [-0.24, 0.24].forEach(ex => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 12), new THREE.MeshStandardMaterial({ color: 0x111111 }));
+      eye.position.set(ex, 0.45, 0.74);
+      bodyMesh.add(eye);
+    });
+
+    // 手腳四肢
+    [[-0.72, -0.05, 0.2], [0.72, -0.05, 0.2], [-0.46, -0.78, 0.35], [0.46, -0.78, 0.35]].forEach(([lx, ly, lz]) => {
+      const limb = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 16), furMat);
+      limb.position.set(lx, ly, lz);
+      bodyMesh.add(limb);
+    });
+
+    squishyStage.add(bearGroup);
+    setupDeformableTarget(bodyMesh);
+  }
+}
+
+// ==================== 9. 遊戲狀態、攝影機與互動操作 ====================
+let gameMode = 'CLAW'; // 'CLAW' | 'SQUISHY'
+let hasCoin = false;
+let clawState = 'IDLE'; // 'IDLE' | 'DROPPING' | 'GRABBING' | 'RISING' | 'RETURNING' | 'OPENING'
+let clawPos = new THREE.Vector3(0, 2.3, 0);
+let clawDropY = 2.3;
+let clawOpenAngle = 0.28;
+let grabbedBox = null;
+let pendingRewardItem = null;
+let unlockedIds = new Set();
+
+// 攝影機平滑目標
+let camTargetPos = new THREE.Vector3(0, 2.2, 8.2);
+let camLookAt = new THREE.Vector3(0, 1.1, 0.3);
+let isSideView = false;
+
+// 捏捏展示台旋轉與按壓狀態
+let stageRotY = 0;
+let stageRotX = 0.22;
+let activeSquishPoint = null;
+let isDraggingCoin = false;
+let isDraggingJoystick = false;
+let joyInput = { x: 0, z: 0 };
+let isRotatingStage = false;
+let prevPointer = { x: 0, y: 0 };
+
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+
+function updatePointerNDC(clientX, clientY) {
+  pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+  pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+}
+
+// 觸發抓到盲盒後的開箱彈窗
+function triggerBlindBoxModal() {
+  // 抽取一款捏捏（SSR 機率約 14%）
+  const roll = Math.random();
+  if (roll < 0.14) {
+    pendingRewardItem = SQUISHY_ITEMS[11]; // SSR
+  } else {
+    const idx = Math.floor(Math.random() * 11);
+    pendingRewardItem = SQUISHY_ITEMS[idx];
+  }
+
+  const card = document.getElementById('unbox-card');
+  card.classList.remove('modal-ssr');
+  document.getElementById('unbox-tag').textContent = '🎉 夾到神秘雲朵盲盒！';
+  document.getElementById('unbox-icon').textContent = '🎁';
+  document.getElementById('unbox-title').textContent = '未知雲朵盲盒';
+  document.getElementById('unbox-subtitle').textContent = '猜猜看裡面裝著哪一款隱藏捏捏？';
+  document.getElementById('btn-open-box').style.display = 'inline-block';
+  document.getElementById('btn-play-squishy').style.display = 'none';
+  document.getElementById('btn-keep-claw').style.display = 'none';
+  document.getElementById('unbox-modal').style.display = 'flex';
+}
+
+document.getElementById('btn-open-box').addEventListener('click', () => {
+  if (!pendingRewardItem) return;
+  unlockedIds.add(pendingRewardItem.id);
+  document.getElementById('col-count').textContent = unlockedIds.size;
+
+  const card = document.getElementById('unbox-card');
+  if (pendingRewardItem.isSSR) {
+    AudioFX.playSSR();
+    card.classList.add('modal-ssr');
+    document.getElementById('unbox-tag').textContent = '🌟✨ 恭喜抽中傳說級 SSR 大獎！！ ✨🌟';
+  } else {
+    AudioFX.playCoin();
+    document.getElementById('unbox-tag').textContent = `✨ 開箱成功（${pendingRewardItem.rarity}）`;
+  }
+  document.getElementById('unbox-icon').textContent = pendingRewardItem.emoji;
+  document.getElementById('unbox-title').textContent = pendingRewardItem.name;
+  document.getElementById('unbox-subtitle').textContent = pendingRewardItem.desc;
+  document.getElementById('btn-open-box').style.display = 'none';
+  document.getElementById('btn-play-squishy').style.display = 'inline-block';
+  document.getElementById('btn-keep-claw').style.display = 'inline-block';
+});
+
+document.getElementById('btn-keep-claw').addEventListener('click', () => {
+  document.getElementById('unbox-modal').style.display = 'none';
+});
+
+document.getElementById('btn-play-squishy').addEventListener('click', () => {
+  document.getElementById('unbox-modal').style.display = 'none';
+  enterSquishyMode(pendingRewardItem);
+});
+
+function enterSquishyMode(item) {
+  gameMode = 'SQUISHY';
+  clawGroup.visible = false;
+  squishyStage.visible = true;
+  stageRotY = 0; stageRotX = 0.25;
+  buildSquishyModel(item);
+
+  document.getElementById('claw-controls').style.display = 'none';
+  document.getElementById('squishy-controls').style.display = 'flex';
+  document.getElementById('btn-zen').style.display = 'inline-block';
+  document.getElementById('hint-banner').textContent = '🤏 直接按壓捏捏揉捏｜拖曳空白背景可 360° 旋轉視角';
+
+  document.getElementById('sq-name').textContent = `${item.emoji} ${item.name}`;
+  const badge = document.getElementById('sq-badge');
+  badge.textContent = item.rarity;
+  badge.className = item.isSSR ? 'tag-rarity tag-ssr' : 'tag-rarity';
+  document.getElementById('sq-desc').textContent = item.desc;
+  document.getElementById('rebound-slider').value = item.rebound;
+
+  const spBtn = document.getElementById('btn-special-action');
+  if (item.type === 'mango') {
+    spBtn.style.display = 'inline-block';
+    spBtn.textContent = '🔪 剝開芒果皮';
+  } else if (item.type === 'slime_soda' || item.type === 'slime_cola') {
+    spBtn.style.display = 'inline-block';
+    spBtn.textContent = '🫗 倒出史萊姆';
+  } else {
+    spBtn.style.display = 'none';
+  }
+
+  camTargetPos.set(0, 1.35, 3.65);
+  camLookAt.set(0, -0.1, 0);
+}
+
+function exitSquishyMode() {
+  gameMode = 'CLAW';
+  squishyStage.visible = false;
+  clawGroup.visible = true;
+  document.getElementById('squishy-controls').style.display = 'none';
+  document.getElementById('btn-zen').style.display = 'none';
+  document.getElementById('claw-controls').style.display = 'flex';
+  document.getElementById('hint-banner').textContent = hasCoin
+    ? '🕹️ 推搖桿對準盲盒，按下機台上的「下爪」實體按鈕！'
+    : '👉 拖曳右側「金幣」投入投幣口，再用「搖桿」移動並按實體「下爪」鈕！';
+  setClawCamera(isSideView);
+}
+
+document.getElementById('btn-back-claw').addEventListener('click', exitSquishyMode);
+
+// 純享模式切換
+document.getElementById('btn-zen').addEventListener('click', () => {
+  document.getElementById('top-bar').style.display = 'none';
+  document.getElementById('hint-banner').style.display = 'none';
+  document.getElementById('squishy-controls').style.display = 'none';
+  document.getElementById('btn-exit-zen').style.display = 'block';
+});
+document.getElementById('btn-exit-zen').addEventListener('click', () => {
+  document.getElementById('top-bar').style.display = 'flex';
+  document.getElementById('hint-banner').style.display = 'block';
+  document.getElementById('squishy-controls').style.display = 'flex';
+  document.getElementById('btn-exit-zen').style.display = 'none';
+});
+
+// 特別互動（剝芒果皮 / 倒出史萊姆）
+document.getElementById('btn-special-action').addEventListener('click', () => {
+  if (!currentSquishyData) return;
+  if (currentSquishyData.type === 'mango') {
+    mangoPeeled = !mangoPeeled;
+    AudioFX.playSquish(1.3);
+    document.getElementById('btn-special-action').textContent = mangoPeeled ? '🥭 蓋回芒果皮' : '🔪 剝開芒果皮';
+  } else if (currentSquishyData.type === 'slime_soda' || currentSquishyData.type === 'slime_cola') {
+    slimeInJar = !slimeInJar;
+    AudioFX.playSquish(0.7);
+    jarMeshGroup.visible = slimeInJar;
+    slimeBlobMesh.visible = !slimeInJar;
+    document.getElementById('btn-special-action').textContent = slimeInJar ? '🫗 倒出史萊姆' : '🧴 裝回罐子裡';
+  }
+});
+
+document.getElementById('btn-reset-squishy').addEventListener('click', () => {
+  if (currentSquishyData) buildSquishyModel(currentSquishyData);
+});
+
+// 圖鑑彈窗
+document.getElementById('btn-collection').addEventListener('click', () => {
+  const grid = document.getElementById('collection-grid');
+  grid.innerHTML = '';
+  SQUISHY_ITEMS.forEach(item => {
+    const unlocked = unlockedIds.has(item.id);
+    const div = document.createElement('div');
+    div.className = 'col-item' + (unlocked ? '' : ' locked');
+    div.innerHTML = `<div class="col-emoji">${unlocked ? item.emoji : '❓'}</div><div class="col-name">${unlocked ? item.name : '未解鎖'}</div>`;
+    if (unlocked) {
+      div.addEventListener('click', () => {
+        document.getElementById('collection-modal').style.display = 'none';
+        enterSquishyMode(item);
+      });
+    }
+    grid.appendChild(div);
+  });
+  document.getElementById('collection-modal').style.display = 'flex';
+});
+document.getElementById('btn-close-col').addEventListener('click', () => {
+  document.getElementById('collection-modal').style.display = 'none';
+});
+
+// 娃娃機視角切換（正面 vs 90° 完全側邊）
+function setClawCamera(side) {
+  isSideView = side;
+  if (side) {
+    camTargetPos.set(8.2, 1.85, 0.2);
+    camLookAt.set(0, 1.25, 0.2);
+  } else {
+    camTargetPos.set(0, 2.2, 8.2);
+    camLookAt.set(0, 1.1, 0.3);
+  }
+}
+document.getElementById('btn-cam-front').addEventListener('click', () => setClawCamera(false));
+document.getElementById('btn-cam-side').addEventListener('click', () => setClawCamera(true));
+document.getElementById('btn-refill').addEventListener('click', spawnBlindBoxes);
+
+// 執行下爪動作
+function triggerClawDrop() {
+  if (!hasCoin) {
+    document.getElementById('hint-banner').textContent = '⚠️ 請先拖曳右側「金幣」投入投幣口才能下爪喔！';
+    return;
+  }
+  if (clawState !== 'IDLE') return;
+  AudioFX.playButton();
+  dropBtnCap.position.y = 0.02;
+  setTimeout(() => { dropBtnCap.position.y = 0.08; }, 180);
+
+  hasCoin = false;
+  document.getElementById('coin-status').textContent = '🪙 抓取中...';
+  clawState = 'DROPPING';
+}
+
+// ==================== 10. 指標事件處理（投幣、搖桿、實體按鈕、捏捏按壓） ====================
+function handleSquishyPress(hit) {
+  if (!mainDeformMesh) return;
+  const localPt = mainDeformMesh.worldToLocal(hit.point.clone());
+  activeSquishPoint = localPt;
+
+  if (currentSquishyData.type === 'mango' && !mangoPeeled) {
+    AudioFX.playSquish(1.2);
+    return;
+  }
+  if ((currentSquishyData.type === 'slime_soda' || currentSquishyData.type === 'slime_cola') && slimeInJar) {
+    AudioFX.playSquish(1.2);
+    return;
+  }
+
+  // 脆皮漸進裂痕與碎裂邏輯
+  if (crispyShellMesh && shellIntegrity > 0) {
+    shellIntegrity = Math.max(0, shellIntegrity - 16);
+    if (shellIntegrity > 55) {
+      AudioFX.playCrack(false);
+      if (hit.uv) drawProgressiveCracks(hit.uv.x, hit.uv.y, 1);
+      spawnCrispCrumbs(hit.point, currentSquishyData.shellColor, 3);
+    } else if (shellIntegrity > 15) {
+      AudioFX.playCrack(true);
+      if (hit.uv) drawProgressiveCracks(hit.uv.x, hit.uv.y, 2);
+      spawnCrispCrumbs(hit.point, currentSquishyData.shellColor, 7);
+    } else {
+      AudioFX.playCrack(true);
+      spawnCrispCrumbs(hit.point, currentSquishyData.shellColor, 14);
+      crispyShellMesh.visible = false;
+    }
+
+    // SSR 脆皮破裂後觸發彩虹流心外流與 M&M 巧克力豆
+    if (currentSquishyData.isSSR && shellIntegrity <= 65 && rainbowOozeMesh) {
+      rainbowOozeMesh.visible = true;
+      mmCandies.forEach(m => m.visible = true);
+    }
+  } else {
+    AudioFX.playSquish(1.0);
+  }
+}
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  updatePointerNDC(e.clientX, e.clientY);
+  prevPointer = { x: e.clientX, y: e.clientY };
+  raycaster.setFromCamera(pointerNDC, camera);
+
+  if (gameMode === 'CLAW') {
+    const hits = raycaster.intersectObjects([coinMesh, joyKnob, dropBtnCap], true);
+    if (hits.length > 0) {
+      const hitName = hits[0].object.name;
+      if (hitName === 'DRAGGABLE_COIN' && !hasCoin && clawState === 'IDLE') {
+        isDraggingCoin = true;
+        return;
+      }
+      if (hitName === 'JOYSTICK_KNOB') {
+        isDraggingJoystick = true;
+        return;
+      }
+      if (hitName === 'DROP_BUTTON') {
+        triggerClawDrop();
+        return;
+      }
+    }
+  } else if (gameMode === 'SQUISHY') {
+    const targets = [];
+    if (crispyShellMesh && crispyShellMesh.visible) targets.push(crispyShellMesh);
+    if (mainDeformMesh && mainDeformMesh.visible) targets.push(mainDeformMesh);
+    const hits = raycaster.intersectObjects(targets, true);
+    if (hits.length > 0) {
+      handleSquishyPress(hits[0]);
+    } else {
+      isRotatingStage = true;
+    }
+  }
+});
+
+renderer.domElement.addEventListener('pointermove', (e) => {
+  const dx = e.clientX - prevPointer.x;
+  const dy = e.clientY - prevPointer.y;
+  prevPointer = { x: e.clientX, y: e.clientY };
+  updatePointerNDC(e.clientX, e.clientY);
+
+  if (gameMode === 'CLAW') {
+    if (isDraggingCoin) {
+      // 將滑鼠投影到 z = 2.25 平面移動金幣
+      raycaster.setFromCamera(pointerNDC, camera);
+      const planeZ = new THREE.Plane(new THREE.Vector3(0, 0, 1), -2.25);
+      const targetPt = new THREE.Vector3();
+      if (raycaster.ray.intersectPlane(planeZ, targetPt)) {
+        coinMesh.position.lerp(targetPt, 0.45);
+        // 靠近投幣口自動磁吸投幣
+        const slotWorld = new THREE.Vector3();
+        slotSlit.getWorldPosition(slotWorld);
+        if (coinMesh.position.distanceTo(slotWorld) < 0.48) {
+          isDraggingCoin = false;
+          hasCoin = true;
+          AudioFX.playCoin();
+          coinMesh.position.copy(coinHomePos);
+          document.getElementById('coin-status').textContent = '🪙 已投幣 (可操作)';
+          document.getElementById('hint-banner').textContent = '🕹️ 拖曳左下「粉紅搖桿」對準盲盒，再按「下爪」實體按鈕！';
+        }
+      }
+    } else if (isDraggingJoystick) {
+      joyInput.x = Math.max(-1, Math.min(1, joyInput.x + dx * 0.025));
+      joyInput.z = Math.max(-1, Math.min(1, joyInput.z + dy * 0.025));
+      joyStickGroup.rotation.z = -joyInput.x * 0.48;
+      joyStickGroup.rotation.x = joyInput.z * 0.48;
+    }
+  } else if (gameMode === 'SQUISHY') {
+    if (activeSquishPoint) {
+      raycaster.setFromCamera(pointerNDC, camera);
+      const targets = (crispyShellMesh && crispyShellMesh.visible) ? [crispyShellMesh] : [mainDeformMesh];
+      const hits = raycaster.intersectObjects(targets, true);
+      if (hits.length > 0) {
+        activeSquishPoint = mainDeformMesh.worldToLocal(hits[0].point.clone());
+      }
+    } else if (isRotatingStage) {
+      stageRotY += dx * 0.012;
+      stageRotX = Math.max(-0.6, Math.min(1.1, stageRotX + dy * 0.01));
+    }
+  }
+});
+
+window.addEventListener('pointerup', () => {
+  if (isDraggingCoin) {
+    isDraggingCoin = false;
+    coinMesh.position.copy(coinHomePos);
+  }
+  if (isDraggingJoystick) {
+    isDraggingJoystick = false;
+    joyInput = { x: 0, z: 0 };
+    joyStickGroup.rotation.set(0, 0, 0);
+  }
+  activeSquishPoint = null;
+  isRotatingStage = false;
+});
+
+// 支援鍵盤方向鍵 / 空白鍵輔助
+window.addEventListener('keydown', (e) => {
+  if (gameMode !== 'CLAW') return;
+  if (e.code === 'Space') triggerClawDrop();
+  if (e.key === 'ArrowLeft' || e.key === 'a') joyInput.x = -0.85;
+  if (e.key === 'ArrowRight' || e.key === 'd') joyInput.x = 0.85;
+  if (e.key === 'ArrowUp' || e.key === 'w') joyInput.z = -0.85;
+  if (e.key === 'ArrowDown' || e.key === 's') joyInput.z = 0.85;
+});
+window.addEventListener('keyup', (e) => {
+  if (['ArrowLeft', 'ArrowRight', 'a', 'd'].includes(e.key)) joyInput.x = 0;
+  if (['ArrowUp', 'ArrowDown', 'w', 's'].includes(e.key)) joyInput.z = 0;
+});
+
+// ==================== 11. 主動畫與物理更新迴圈 ====================
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.getElapsedTime();
+
+  // 攝影機平滑過渡
+  camera.position.lerp(camTargetPos, 0.08);
+  camera.lookAt(camLookAt);
+
+  if (gameMode === 'CLAW') {
+    // 金幣與投幣口閃爍提示
+    if (!hasCoin && !isDraggingCoin) {
+      coinMesh.rotation.z = elapsed * 2.2;
+      coinMesh.position.y = coinHomePos.y + Math.sin(elapsed * 3.5) * 0.05;
+      slotGlowRing.scale.setScalar(1 + Math.sin(elapsed * 5) * 0.14);
+    } else {
+      slotGlowRing.scale.setScalar(1);
+    }
+
+    // 搖桿移動天車（自動適應正面與 90° 側邊視角方向）
+    if (hasCoin && clawState === 'IDLE') {
+      const speed = 2.1 * dt;
+      if (!isSideView) {
+        clawPos.x += joyInput.x * speed;
+        clawPos.z += joyInput.z * speed;
+      } else {
+        // 側邊視角時畫面左右對應 Z 軸，前後對應 X 軸
+        clawPos.z -= joyInput.x * speed;
+        clawPos.x += joyInput.z * speed;
+      }
+      clawPos.x = Math.max(-1.45, Math.min(1.45, clawPos.x));
+      clawPos.z = Math.max(-1.3, Math.min(1.3, clawPos.z));
+    }
+
+    // 抓娃娃狀態機
+    if (clawState === 'DROPPING') {
+      clawOpenAngle = THREE.MathUtils.lerp(clawOpenAngle, 0.65, 0.15);
+      clawDropY -= 2.4 * dt;
+      if (clawDropY <= 0.78) {
+        clawDropY = 0.78;
+        clawState = 'GRABBING';
+        setTimeout(() => {
+          // 檢查是否抓到盲盒
+          let closest = null, minDist = 0.68;
+          blindBoxes.forEach(b => {
+            const d = Math.hypot(b.position.x - clawPos.x, b.position.z - clawPos.z);
+            if (d < minDist) { minDist = d; closest = b; }
+          });
+          grabbedBox = closest;
+          clawState = 'RISING';
+        }, 280);
+      }
+    } else if (clawState === 'GRABBING') {
+      clawOpenAngle = THREE.MathUtils.lerp(clawOpenAngle, 0.16, 0.2);
+    } else if (clawState === 'RISING') {
+      clawOpenAngle = THREE.MathUtils.lerp(clawOpenAngle, 0.16, 0.2);
+      clawDropY += 2.1 * dt;
+      if (grabbedBox) {
+        grabbedBox.position.set(clawPos.x, clawDropY - 0.55, clawPos.z);
+      }
+      if (clawDropY >= 2.3) {
+        clawDropY = 2.3;
+        clawState = grabbedBox ? 'RETURNING' : 'IDLE';
+        if (!grabbedBox) {
+          document.getElementById('coin-status').textContent = '🪙 待投幣';
+          document.getElementById('hint-banner').textContent = '差一點點！再拖曳金幣投幣挑戰一次吧～';
+        }
+      }
+    } else if (clawState === 'RETURNING') {
+      // 移回左前方取物洞口 (-1.25, 1.05)
+      clawPos.x = THREE.MathUtils.lerp(clawPos.x, -1.25, 0.08);
+      clawPos.z = THREE.MathUtils.lerp(clawPos.z, 1.05, 0.08);
+      if (grabbedBox) grabbedBox.position.set(clawPos.x, clawDropY - 0.55, clawPos.z);
+      if (Math.hypot(clawPos.x + 1.25, clawPos.z - 1.05) < 0.08) {
+        clawState = 'OPENING';
+        clawOpenAngle = 0.65;
+        const dropped = grabbedBox;
+        grabbedBox = null;
+        setTimeout(() => {
+          if (dropped) {
+            clawGroup.remove(dropped);
+            blindBoxes = blindBoxes.filter(b => b !== dropped);
+          }
+          clawState = 'IDLE';
+          document.getElementById('coin-status').textContent = '🪙 待投幣';
+          triggerBlindBoxModal();
+        }, 420);
+      }
+    }
+
+    // 更新天車與爪指姿態
+    gantryGroup.position.set(clawPos.x, 2.95, clawPos.z);
+    const cableLen = Math.max(0.2, 2.95 - clawDropY);
+    ropeMesh.scale.y = cableLen;
+    ropeMesh.position.y = -cableLen / 2;
+    clawHead.position.y = -cableLen;
+    clawFingers.forEach(f => { f.rotation.z = clawOpenAngle - 0.28; });
+
+  } else if (gameMode === 'SQUISHY') {
+    squishyStage.rotation.y = THREE.MathUtils.lerp(squishyStage.rotation.y, stageRotY, 0.14);
+    squishyStage.rotation.x = THREE.MathUtils.lerp(squishyStage.rotation.x, stageRotX, 0.14);
+
+    // 芒果剝皮動畫
+    if (currentSquishyData && currentSquishyData.type === 'mango') {
+      mangoPeels.forEach(p => {
+        const targetY = mangoPeeled ? p.userData.side * 0.95 : 0;
+        const targetScale = mangoPeeled ? 0.35 : 1.0;
+        p.position.y = THREE.MathUtils.lerp(p.position.y, targetY, 0.12);
+        p.scale.y = THREE.MathUtils.lerp(p.scale.y, targetScale, 0.12);
+      });
+    }
+
+    // SSR 彩虹流心緩慢流出擴散動畫
+    if (currentSquishyData && currentSquishyData.isSSR && rainbowOozeMesh && rainbowOozeMesh.visible) {
+      rainbowOozeMesh.scale.x = THREE.MathUtils.lerp(rainbowOozeMesh.scale.x, 1.35, 0.025);
+      rainbowOozeMesh.scale.y = THREE.MathUtils.lerp(rainbowOozeMesh.scale.y, 0.25, 0.025);
+      rainbowOozeMesh.scale.z = THREE.MathUtils.lerp(rainbowOozeMesh.scale.z, 1.15, 0.025);
+      rainbowOozeMesh.position.z = THREE.MathUtils.lerp(rainbowOozeMesh.position.z, 0.72, 0.025);
+    }
+
+    // 脆片掉落粒子物理
+    for (let i = shellCrumbParticles.length - 1; i >= 0; i--) {
+      const p = shellCrumbParticles[i];
+      p.userData.vel.y -= 0.0035;
+      p.position.add(p.userData.vel);
+      p.rotation.x += 0.08;
+      if (p.position.y < -1.05) {
+        p.position.y = -1.05;
+        p.userData.vel.set(0, 0, 0);
+      }
+    }
+
+    // 慢回彈黏彈性頂點物理（手指壓下去凹陷停留，再依回彈速率慢慢恢復）
+    if (mainDeformMesh && origPositions && plasticOffsets) {
+      const posAttr = mainDeformMesh.geometry.attributes.position;
+      const reboundRate = parseFloat(document.getElementById('rebound-slider').value);
+
+      for (let i = 0; i < posAttr.count; i++) {
+        const ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+        const ox = origPositions[ix], oy = origPositions[iy], oz = origPositions[iz];
+
+        if (activeSquishPoint) {
+          const dx = ox - activeSquishPoint.x;
+          const dy = oy - activeSquishPoint.y;
+          const dz = oz - activeSquishPoint.z;
+          const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          if (dist < 0.72) {
+            const falloff = Math.pow(1 - dist / 0.72, 2);
+            // 往內凹陷並伴隨些微外擴體積守恆
+            const targetOffX = -activeSquishPoint.x * 0.42 * falloff;
+            const targetOffY = -activeSquishPoint.y * 0.45 * falloff;
+            const targetOffZ = -activeSquishPoint.z * 0.42 * falloff;
+            plasticOffsets[ix] = THREE.MathUtils.lerp(plasticOffsets[ix], targetOffX, 0.25);
+            plasticOffsets[iy] = THREE.MathUtils.lerp(plasticOffsets[iy], targetOffY, 0.25);
+            plasticOffsets[iz] = THREE.MathUtils.lerp(plasticOffsets[iz], targetOffZ, 0.25);
+          }
+        } else {
+          // 放開手指後以記憶棉阻尼慢慢回彈
+          plasticOffsets[ix] *= (1 - reboundRate);
+          plasticOffsets[iy] *= (1 - reboundRate);
+          plasticOffsets[iz] *= (1 - reboundRate);
+        }
+
+        posAttr.array[ix] = ox + plasticOffsets[ix];
+        posAttr.array[iy] = oy + plasticOffsets[iy];
+        posAttr.array[iz] = oz + plasticOffsets[iz];
+      }
+      posAttr.needsUpdate = true;
+      mainDeformMesh.geometry.computeVertexNormals();
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
